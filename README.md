@@ -38,9 +38,9 @@ dedicated Apps button.
 
 | Physical control | Proposed redesign binding | Desktop equivalent |
 | --- | --- | --- |
-| Menu/OK | Apps on Home; select elsewhere; finish text editing | Enter or M |
+| Menu/OK | Activate the highlighted Home/menu item; finish text editing | Enter or M |
 | Home/Back | Short press Back; hold 600 ms Home, preserving dirty-draft confirmation | Escape / Home |
-| Up/Down | Channels on Home; grid rows or list items; fields in the composer | Up/Down arrows |
+| Up/Down | Move the Home highlight without tuning; grid rows or list items; fields in the composer | Up/Down arrows |
 | P1/P2 | Left/right; select A/B respectively on Home; move the text cursor while editing | Left/Right arrows |
 | Encoder | Previous/next channel or menu item, without a push action | `[` / `]` |
 | 1-9 outside editing | Focus a numbered item; OK confirms | 1-9 |
@@ -49,6 +49,9 @@ dedicated Apps button.
 | * / # while editing | Delete before cursor / cycle abc, ABC, 123 | * or Backspace / # |
 | SK1 / SK2 | Prototype quick channels / scan from Home; assignments remain provisional | F1 / F2 |
 | PTT | Explicitly unavailable for RF in this prototype; never sends a message | P |
+
+Home focus cycles through the active channel, standby receiver (when visible), zone, and Apps. OK activates
+that target; only the encoder changes the channel directly on Home. Number shortcuts can also open Apps.
 
 Select the message field and press OK to enter keypad-editing mode. P1/P2 move the insertion point; Up/Down
 leave editing and move between fields. Press OK to finish editing, then Down and OK to save a draft.

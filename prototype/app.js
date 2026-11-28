@@ -121,7 +121,7 @@ function homeView() {
   const active = radio.activeChannel;
   const other = radio.active === "A" ? "B" : "A";
   const standby = channels.find(channel => channel.id === radio.slots[other]);
-  actions.push(() => go("channels"), () => { radio.active = other; render(); }, () => go("zones"));
+  actions.push(() => go("channels"), () => { radio.active = other; render(); }, () => go("zones"), requestApps);
   const receiving = scenario === "receive";
   const activity = receiving ? "Demo RX / TEST GROUP A" : radio.scan ? "Scanning preview / 3 channels" : "P1 selects A / P2 selects B";
   return `<div class="home-layout">
@@ -133,7 +133,8 @@ function homeView() {
     ${radio.dual ? `<button class="standby-channel ${radio.screen.focus === 1 ? "selected" : ""}" data-select="1" aria-label="Switch active receiver">
       <span class="slot-letter">${other}</span><span><div class="standby-frequency">${standby.frequency}</div><div class="standby-caption">${standby.name} / standby</div></span>
       <span class="mode-tag ${standby.mode === "DMR" ? "dmr" : ""}">${standby.mode}</span></button>` : `<div class="activity-bar">Single-receiver view / ${other} hidden</div>`}
-    <button class="zone-pill ${radio.screen.focus === 2 ? "selected" : ""}" data-select="2" aria-label="Choose zone">${icon("zone")}<span>${radio.currentZone.name}</span>${icon("chevron")}</button>
+    <div class="home-shortcuts"><button class="zone-pill ${radio.screen.focus === 2 ? "selected" : ""}" data-select="2" aria-label="Choose zone">${icon("zone")}<span>${radio.currentZone.name}</span>${icon("chevron")}</button>
+    <button class="zone-pill ${radio.screen.focus === 3 ? "selected" : ""}" data-select="3" aria-label="Open apps">${icon("radio")}Apps</button></div>
     <div class="activity-bar ${receiving ? "receiving" : radio.scan ? "scanning" : ""}"><span class="pulse-dot"></span>${activity}</div>
   </div>`;
 }
@@ -272,7 +273,7 @@ function render(reverse = false, animate = true) {
   document.body.classList.toggle("touch-inspection", touchInspection);
   lcd.classList.toggle("large-text", largeText);
   document.querySelector("#motion-toggle").checked = radio.motion;
-  document.querySelector("#softkeys").innerHTML = `<span>${textEditing ? "OK Done" : radio.screen.name === "home" ? "OK Apps" : actions.length ? "OK Select" : "View only"}</span><span>Back / hold Home</span>`;
+  document.querySelector("#softkeys").innerHTML = `<span>${textEditing ? "OK Done" : actions.length ? "OK Select" : "View only"}</span><span>Back / hold Home</span>`;
   content.querySelectorAll("[data-select]").forEach(button => {
     button.tabIndex = touchInspection ? 0 : -1;
     button.onclick = () => invoke(() => {
@@ -370,7 +371,7 @@ function requestBack() {
 function requestApps() {
   if (dialog || radio.screen.name === "apps") return;
   if (leaveCompose("apps")) return;
-  radio.home();
+  if (radio.screen.name !== "home") radio.home();
   radio.open("apps");
   render();
 }
@@ -386,7 +387,6 @@ function requestHome() {
 function selectFocused() {
   if (dialog) { resolveDialog(["keep", "save", "discard"][dialog.focus]); return; }
   if (textEditing) { finishText(); render(false, false); return; }
-  if (radio.screen.name === "home") { requestApps(); return; }
   invoke(() => {
     if (!actions[radio.screen.focus]) { notify("This screen is view-only."); return; }
     actions[radio.screen.focus]();
@@ -401,16 +401,10 @@ function moveFocus(delta) {
     return;
   }
   if (textEditing) finishText();
-  if (radio.screen.name === "home") {
-    const list = radio.availableChannels;
-    const index = list.findIndex(channel => channel.id === radio.slots[radio.active]);
-    radio.slots[radio.active] = list[(index + delta + list.length) % list.length].id;
-    render();
-    return;
-  }
   if (!actions.length) return;
   do { radio.screen.focus = (radio.screen.focus + delta + actions.length) % actions.length; }
-  while (content.querySelector(`[data-select="${radio.screen.focus}"]`)?.disabled);
+  while (!content.querySelector(`[data-select="${radio.screen.focus}"]`) ||
+    content.querySelector(`[data-select="${radio.screen.focus}"]`).disabled);
   content.querySelectorAll("[data-select]").forEach(button => {
     button.classList.toggle("selected", Number(button.dataset.select) === radio.screen.focus);
   });
@@ -438,7 +432,15 @@ function hardware(key) {
       render(false, false);
     } else moveFocus(delta);
   }
-  else if (key === "encoder-up" || key === "encoder-down") moveFocus(key === "encoder-up" ? -1 : 1);
+  else if (key === "encoder-up" || key === "encoder-down") {
+    const delta = key === "encoder-up" ? -1 : 1;
+    if (radio.screen.name === "home" && !dialog) {
+      const list = radio.availableChannels;
+      const index = list.findIndex(channel => channel.id === radio.slots[radio.active]);
+      radio.slots[radio.active] = list[(index + delta + list.length) % list.length].id;
+      render(false, false);
+    } else moveFocus(delta);
+  }
   else if (key === "up" || key === "down") moveFocus((key === "up" ? -1 : 1) * (radio.screen.name === "apps" ? 2 : 1));
   else if (key === "sk1" || key === "sk2") {
     if (radio.screen.name === "home") go(key === "sk1" ? "channels" : "scan");
