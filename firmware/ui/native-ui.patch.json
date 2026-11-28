@@ -1,0 +1,33 @@
+{
+  "name": "errant_native_ui",
+  "base_sha256": "b0e56a76c4c6ba4d553f69c6177fd8878632ab4264057ef5888907b6579f84b2",
+  "description": "L01.048 native Home/apps/channel-settings frontend; EMULATOR ONLY, stock editor bridge.",
+  "allocations": ["errant_ui_code","errant_ui_state"],
+  "allow_occupied": [
+    {"start":"0x03012d4e","end_exclusive":"0x03012d52","justification":"Replace scan call; preserve stock semaphore and bus restoration."},
+    {"start":"0x03012f84","end_exclusive":"0x03012f88","justification":"Redraw consumed native navigation only after stock keypad semaphore release."},
+    {"start":"0x0303a460","end_exclusive":"0x0303a464","justification":"Append native frontend after full AND partial stock Home refresh; preserve stock epilogue."}
+  ],
+  "blobs": [
+    {
+      "name":"ui",
+      "sources":["hooks.S","native_ui.c","vendor/radiofoundry/fonts.c"],
+      "cflags":["-Os","-std=c11","-Wall","-Wextra","-Werror","-ffreestanding","-fno-builtin","-ffunction-sections","-fdata-sections"],
+      "linker_script":"native_ui.ld",
+      "entry":"native_ui_home_tail",
+      "expect_entry":"0x030ea000",
+      "sections":[".text",".rodata"]
+    }
+  ],
+  "splices": [
+    {"name":"scan_proxy","addr":"0x03012d4e","expect":"ffe385ff","branch":{"kind":"bsr","target":"@ui:native_ui_scan"}},
+    {"name":"key_complete","addr":"0x03012f84","expect":"ffe3dcca","branch":{"kind":"bsr","target":"@ui:native_ui_key_complete"}},
+    {"name":"home_tail","addr":"0x0303a460","expect":"0d149114","branch":{"kind":"bsr","target":"@ui:native_ui_home_tail"}}
+  ],
+  "asserts": [
+    {"name":"snapshot_entry","addr":"0x030305e8","expect":"d5143f14436d8475"},
+    {"name":"window_entry","addr":"0x03016fd8","expect":"d21445750d750174"},
+    {"name":"command_iram_source","addr":"0x030d9934","expect":"00749033754300b3"},
+    {"name":"pixel_iram_source","addr":"0x030d994c","expect":"d1140175084cffe3"}
+  ]
+}

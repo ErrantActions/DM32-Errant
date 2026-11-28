@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DM32-Errant Native Firmware UI</title>
+<style>
+body {background:#0c171e;color:#eaf4f5;font:16px system-ui;margin:24px}
+main {display:flex;gap:28px;flex-wrap:wrap;align-items:flex-start}
+img {width:360px;height:480px;image-rendering:pixelated;border:8px solid #345159;border-radius:14px}
+.keys {display:grid;grid-template-columns:repeat(2,105px);gap:10px}
+.pad {display:grid;grid-template-columns:repeat(3,70px);gap:8px;margin-top:18px}
+button {background:#172a31;border:1px solid #345159;border-radius:8px;color:#eaf4f5;padding:14px 5px;font:inherit;cursor:pointer}
+button:hover {border-color:#63ebc9} button:disabled {opacity:.45;cursor:wait}
+a {color:#63ebc9} #message {min-height:3em;max-width:320px}
+.info {max-width:650px;color:#97b2bb}
+</style>
+<h1>Errant: native firmware UI</h1>
+<p>Compiled C-SKY code running inside the stock L01.048 firmware in QEMU. Not the browser prototype.</p>
+<main>
+<img id="screen" alt="Live native firmware LCD">
+<section>
+<div class="keys">
+<button data-key="Ok">Menu / OK</button><button data-key="Back">Home / Back</button>
+<button data-key="Up">Up</button><button data-key="Down">Down</button>
+<button data-key="P1">P1 / Left</button><button data-key="P2">P2 / Right</button>
+</div>
+<div class="pad">
+<button data-key="1">1</button><button data-key="2">2</button><button data-key="3">3</button>
+<button data-key="4">4</button><button data-key="5">5</button><button data-key="6">6</button>
+<button data-key="7">7</button><button data-key="8">8</button><button data-key="9">9</button>
+<button data-key="*">*</button><button data-key="0">0</button><button data-key="#">#</button>
+</div>
+<p id="message" role="status">Waiting for the LCD...</p>
+<p><a href="/screen.png" download="native-ui.png">Save LCD reference</a></p>
+<button id="reset">Cold reset / discard guest edits</button>
+<p>Enter / M: Menu / OK; Escape: Back.<br>Arrows: Up, Down, P1, P2; digits: keypad.</p>
+</section>
+</main>
+<p class="info">Native Home, app grid, Tools and channel settings selectors. Up/Down on Home selects without tuning.
+Menu/OK on the active channel opens its settings. P1/P2 select A/B on Home.</p>
+<p class="info">Editors and applications temporarily use their stock UI and save/cancel rules; Back through stock menus
+returns to the native selector. Encoder wiring, held Home, native text editing, draft guards and animations remain
+unverified or unported. The display is not touch-enabled.</p>
+<p class="info">EMULATOR ONLY. No physical RF or flashing. Generated firmware contains boot adapters and must never be
+loaded onto a radio. This is a first integration build, not the finished whole-UI replacement.</p>
+<script src="/lcd_viewer.js"></script>
+</html>

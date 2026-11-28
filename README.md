@@ -12,6 +12,7 @@ Stock-based feature patches for the Baofeng DM-32UV. The patch-development tools
 - `upstream/data/`: allocation and occupied-region safety registries, without firmware.
 - Future feature patches belong outside `upstream/`, in this project's `patches/` directory.
 - `prototype/`: the separate modern-radio GUI exploration; not firmware and not connected to QEMU.
+- `firmware/ui/`: native L01.048 C frontend, licensed fonts, exact hooks and allocation claims.
 
 In our local multi-repository workspace, the preserved Mayhem checkout is in `../mayhem-reference/`, and the
 original stock update files remain in `../Stock-Firmware/`. Neither is part of this repository.
@@ -76,7 +77,7 @@ The scan and receiving scenarios are visual previews; no RF, real message delive
 control, firmware write, or external service is used. Stock continues separately on port 8765.
 
 Run the workflow tests with `npm test --prefix prototype`. No package installation is required.
-This is the design-review phase. Actual firmware patches follow review and C-SKY/QEMU verification.
+This remains the design reference. The native firmware integration has separate build and verification commands below.
 
 ## Upstream provenance and licensing
 
@@ -118,9 +119,42 @@ Read `upstream/docs/menu-system.md`, `upstream/docs/keypad-input.md`,
 Use the existing out-of-tree patch workflow described in `upstream/tools/README.md`; do not modify the imported
 snapshot just to add a feature.
 
-### Firmware UI port: current build status
+### Native firmware UI: first QEMU integration
 
-The approved GUI is still a browser prototype; **no redesigned firmware image has been produced yet**.
+The native C frontend now builds into the actual stock L01.048 application and renders inside QEMU.
+It is **a first integration build, not the completed whole-UI redesign or a flashable release**.
+Home, the app grid, Tools and the channel-settings selector use the new graphics. Names/frequencies come
+from real stock channel snapshots; the original status strip and radio tasks remain in place.
+Up/Down selects on Home without tuning. P1/P2 selects real A/B receivers idempotently.
+Menu/OK on the active channel opens that channel's settings.
+
+```powershell
+.\tools\build-native-ui.ps1
+.\tools\verify-native-ui.ps1
+.\tools\run-native-ui.ps1
+```
+
+Open <http://127.0.0.1:8768>. This LCD is compiled firmware output, not the prototype on 8766.
+The physical-style review controls have one Menu/OK and one Home/Back button, arrows/P1/P2 and the keypad;
+the LCD itself is not clickable. The stock viewer on 8765 is unchanged.
+Stop the launch terminal with Ctrl+C, or POST to `/shutdown` on 8768. `-Port` can select another unused port.
+
+The current settings fields and applications **bridge into stock editors and menus**. Stock save/cancel
+rules apply there; Back through those menus returns to the native selector. This does not implement the
+prototype's protected drafts, custom multi-tap editor or held-Home behavior yet. Apps -> Channel setup opens
+the existing channel-settings menu, not a new channel browser. Contacts, Messages and Tools require DMR;
+unsupported FM selections show a notification. Non-ASCII names are explicitly labeled unsupported rather
+than silently transliterated. Encoder pin wiring, native encoder routing and animations remain unverified
+or unported.
+
+The isolated verifier checks visible LCD focus, no channel tuning from Home arrows, real receiver selection,
+the app grid (including Messages availability), preserved Home focus, direct settings and a real
+frequency-editor round trip in FM and DMR. A local DMR-first variant swaps two synthetic channel records
+and their routing entries and adjusts digital-zone membership; it does not alter the original fixture.
+The verifier checks LCD/keypad mux ownership and
+the unchanged synthetic data-chip input. Screenshots and hash-bound results stay in
+`local/native-ui/verification/`; generated vendor-containing images are never published.
+
 The native build prerequisites are installed in the existing WSL distro. The compiler is the project's
 official pinned compiler-only image, `ghcr.io/radiofoundry/rfoundry-csky-gcc14:20261011b`
 (GCC 14.2.0 / binutils 2.43.1), extracted locally to
@@ -135,9 +169,18 @@ builder's `csky-abiv2-elf-*` executable names to this compiler's `csky-elf-*` na
 Do not use the upstream API header as an L01.048 integration profile. It explicitly targets DM32.00.01.048.
 For example, its fill-rectangle address `0x03017c50` falls inside another function in the user-supplied L01 image;
 L01's fill primitive was identified at `0x03016ff0`, and its keypad scan at `0x03012c58`.
-These disassembly observations are not a complete, validated Home/menu/service hook profile. The stock-task
-integration points and radio-state bindings must be verified against the exact input hash before producing
-a UI patch. No original firmware, per-unit sector, or physical radio has been modified.
+The native profile instead pins the exact original updater SHA256
+`fda860febfcf1a234eed7fa73272112891074aac83746e4f8dfe224a2a700f8f`.
+It uses expected-byte-checked scan/post-call hooks and the Home refresh epilogue, including partial refreshes.
+The renderer holds the stock LCD semaphore, streams one 480-byte RGB565 row, issues RAM-write explicitly
+after setting each window, and leaves the stock bus restore in place.
+The build uses the unchanged upstream safety gates: exact base hash, declared placements, branch round trips,
+erased bytes in the generated emulator image, and no initialized RAM `.data`.
+
+The spare SRAM/flash claims are **provisional for this emulator input**; updater padding does not prove
+physical flash is erased. Boot adapters alter the generated image's synthetic binding sector and initialized
+ALPU path solely for emulation. The UI patch builder never writes that sector. No original firmware, real
+per-unit sector or physical radio has been modified. **Never flash this build or its sector outputs.**
 
 ## Run the stock UI locally
 

@@ -1,0 +1,6 @@
+{
+  "allocations": [
+    {"name":"errant_ui_code","space":"flash","start":"0x030ea000","end_exclusive":"0x030f6000","owner":"Errant native UI emulator build"},
+    {"name":"errant_ui_state","space":"sram","start":"0x18005000","end_exclusive":"0x18006000","owner":"Errant native UI state and one RGB565 row"}
+  ]
+}

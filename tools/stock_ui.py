@@ -17,6 +17,7 @@ import time
 from urllib.parse import unquote
 
 from stock_image import prepare
+from native_ui import load_native_image
 
 UPSTREAM_TOOLS = Path(__file__).resolve().parents[1] / "upstream" / "tools" / "src" / "dm32_patch_tools"
 sys.path.insert(0, str(UPSTREAM_TOOLS.parents[3]))
@@ -75,6 +76,7 @@ def main() -> None:
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--data-flash", default="", help="Optional read-only 16 MiB emulator data-chip input.")
     parser.add_argument("--port", type=int, default=8765)
+    parser.add_argument("--native-build", type=Path, help="Use a hash-validated native UI emulator build instead of stock.")
     args = parser.parse_args()
     args.out = args.out.resolve()
     qemu = args.workdir / "qemu" / "build" / "qemu-system-cskyv2"
@@ -85,15 +87,20 @@ def main() -> None:
     if data_flash is not None and (not data_flash.is_file() or data_flash.stat().st_size != 0x1000000):
         parser.error("--data-flash must name an existing 16 MiB data-chip image.")
     try:
-        flash, iram, sram = prepare(args.firmware.read_bytes(), emulator_boot=True)
+        data = args.firmware.read_bytes()
+        flash, iram, sram = (
+            load_native_image(data, args.native_build.resolve()) if args.native_build
+            else prepare(data, emulator_boot=True)
+        )
     except (OSError, ValueError) as error:
-        parser.exit(1, f"Stock preparation failed: {error}\n")
+        parser.exit(1, f"Emulator image preparation failed: {error}\n")
     args.out.mkdir(parents=True, exist_ok=True)
     for name, content in (("flash.bin", flash), ("iram.bin", iram), ("sram.bin", sram)):
         (args.out / name).write_bytes(content)
     sys.path.insert(0, str(scripts))
     framebuffer = importlib.import_module("dm32fb")
-    page = Path(__file__).with_name("stock_ui.html").read_bytes()
+    page = Path(__file__).with_name("native_ui.html" if args.native_build else "stock_ui.html").read_bytes()
+    viewer_script = Path(__file__).with_name("lcd_viewer.js").read_bytes()
 
     with tempfile.TemporaryDirectory(prefix="dm32-stock-ui-") as control_dir:
         socket_path = Path(control_dir) / "control.sock"
@@ -105,7 +112,7 @@ def main() -> None:
                 "DM32_GRAMDUMP": str(args.out / "screen.raw"),
                 "DM32_GRAMQUIET": "150",
                 "DM32_ADC_CH2": "0x300",
-                "DM32_KEYLOG": "1",
+                "DM32_KEYLOG": "0" if args.native_build else "1",
             })
             if data_flash is not None:
                 env["DM32_SPINOR"] = str(data_flash)
@@ -125,6 +132,18 @@ def main() -> None:
                 qmp = control
                 key_lock = threading.Lock()
 
+                def native_status() -> dict[str, object]:
+                    dump = Path(control_dir) / "native-state.bin"
+                    control.execute("pmemsave", {"val": 0x18005000, "size": 50, "filename": str(dump)})
+                    state = dump.read_bytes()
+                    if len(state) != 50:
+                        raise RuntimeError("Incomplete native UI state read.")
+                    ready = state[:4] == bytes.fromhex("31555245") and state[4] == 1
+                    return {"native_ready": ready, "native_page": state[5] if ready else None,
+                            "native_focus": state[6] if ready else None,
+                            "native_active": ("A" if state[47] == 0 else "B") if ready else None,
+                            "native_busy": not ready or state[10] != 0 or state[48] != 0}
+
                 class Handler(BaseHTTPRequestHandler):
                     def reply(self, status: int, body: bytes, content_type: str) -> None:
                         self.send_response(status)
@@ -138,6 +157,8 @@ def main() -> None:
                         path = self.path.split("?", 1)[0]
                         if path == "/":
                             self.reply(200, page, "text/html; charset=utf-8")
+                        elif path == "/lcd_viewer.js":
+                            self.reply(200, viewer_script, "text/javascript; charset=utf-8")
                         elif path == "/references" or path.startswith("/references/"):
                             root = Path(__file__).resolve().parents[1] / "local" / "ui-references"
                             relative = unquote(path[len("/references/"):]) if path.startswith("/references/") else "index.html"
@@ -164,6 +185,8 @@ def main() -> None:
                                     status["pending_key_reads"] = control.execute("qom-get", {
                                         "path": "/machine", "property": "keyseq-remaining",
                                     })
+                                    if args.native_build:
+                                        status.update(native_status())
                                 self.reply(200, json.dumps(status).encode(), "application/json")
                             except (OSError, RuntimeError) as error:
                                 self.send_error(500, str(error))
@@ -239,7 +262,10 @@ def main() -> None:
                                 if remaining:
                                     self.send_error(409, "Previous radio key is still being processed.")
                                     return
-                                hold, gap = 20, 10
+                                if args.native_build and native_status()["native_busy"]:
+                                    self.send_error(409, "Native UI is booting or opening a stock editor; wait.")
+                                    return
+                                hold, gap = (40, 20) if args.native_build else (20, 10)
                                 control.execute("qom-set", {
                                     "path": "/machine", "property": "keyseq",
                                     "value": f"{KEYS[key]}:{hold}:{gap}",
@@ -249,7 +275,7 @@ def main() -> None:
                             self.send_error(500, str(error))
 
                 server = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
-                print(f"Stock UI: http://127.0.0.1:{args.port}", flush=True)
+                print(f"{'Native firmware UI' if args.native_build else 'Stock UI'}: http://127.0.0.1:{args.port}", flush=True)
                 print(f"EMULATOR ONLY. Guest log: {args.out / 'qemu.log'}", flush=True)
                 server.serve_forever()
             except KeyboardInterrupt:

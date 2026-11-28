@@ -11,6 +11,17 @@ Source: <https://github.com/SarahRoseLives/DM32Mayhem/tree/ddb5e29075e9ee9b21d3d
 Material in this repository that follows a third-party work released under its own license. It is
 not covered by this repository's `LICENSE.md`; its own terms, reproduced below, apply.
 
+## RadioFoundry native font helpers and font bitmaps
+
+`firmware/ui/vendor/radiofoundry/{font.h,fonts.c}` and `fonts/*.inc` are unchanged copies from
+the same Mayhem/RadioFoundry snapshot `ddb5e29075e9ee9b21d3d82caa109a27dfdf18ba`,
+under `firmware/core/ui/`. The helpers are MIT, Copyright (c) 2026 The RadioFoundry Authors;
+their license is reproduced in that vendor directory's `LICENSE`.
+The `jbmono_*.inc` bitmaps carry the full SIL Open Font License 1.1 and original JetBrains Mono
+notices. `spleen_5x8.inc` carries its BSD-2-Clause notice. These notices remain in each file.
+The adjacent `config.h` is this project's build adaptation, not an upstream file.
+Source: <https://github.com/SarahRoseLives/DM32Mayhem/tree/ddb5e29075e9ee9b21d3d82caa109a27dfdf18ba/firmware/core/ui>.
+
 ## infamy/DM32-Protocol-Spec (MIT)
 
 Source: <https://github.com/infamy/DM32-Protocol-Spec>, commit `62b9b36` (2026-08-03).
