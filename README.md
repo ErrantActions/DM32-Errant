@@ -119,6 +119,26 @@ Read `upstream/docs/menu-system.md`, `upstream/docs/keypad-input.md`,
 Use the existing out-of-tree patch workflow described in `upstream/tools/README.md`; do not modify the imported
 snapshot just to add a feature.
 
+### Complete UI rewrite: implementation boundary
+
+The replacement under `firmware/ui/rewrite/` is a **new native UI layer**, not another stock-rendering
+patch. Its completion requirement is all 168 mapped routes functional, retaining radio/RTOS services
+but with no stock menu, editor or navigation fallbacks.
+
+The new core currently implements native keypad editing, fixed-point numeric validation, choice drafts,
+navigation history, dirty-exit confirmation, asynchronous/failed-save preservation and short Back/held Home
+input handling. The route inventory is generated from the observed map and rejects missing or duplicate
+entries. Activation requires a binding for every route; weak success-shaped service defaults are not used.
+
+This core is **not yet integrated into the running firmware**. Stock-service bindings, route-specific
+widgets and end-to-end migration remain required. Passing the core tests or generating 168 labels does not
+mean the rewrite is complete. The current QEMU viewer remains the separately documented hybrid build.
+
+```powershell
+node tools\build-ui-rewrite-catalog.mjs --check
+wsl.exe -d K2DebianKernelBuilder --cd $PWD -- sh -lc 'gcc -std=c11 -Wall -Wextra -Werror firmware/ui/rewrite/ui_core.c firmware/ui/rewrite/ui_input.c firmware/ui/rewrite/ui_routes.c firmware/ui/rewrite/ui_core_test.c -o local/ui-rewrite/core-tests && local/ui-rewrite/core-tests'
+```
+
 ### Native firmware UI: first QEMU integration
 
 The native C frontend now builds into the actual stock L01.048 application and renders inside QEMU.
