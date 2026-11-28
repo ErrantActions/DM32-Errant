@@ -52,6 +52,14 @@ dedicated Apps button.
 
 Home focus cycles through the active channel, standby receiver (when visible), zone, and Apps. OK activates
 that target; only the encoder changes the channel directly on Home. Number shortcuts can also open Apps.
+Menu/OK on the highlighted active channel opens **that channel's settings**, not the channel list.
+Selecting a receiver with P1/P2 or activating the standby card moves focus to the new active channel.
+Name, receive/transmit frequency, power, mode, and the relevant DMR slot/color code or FM bandwidth can be
+edited in a local draft. OK accepts a field; Back cancels a field. Save changes applies the draft to prototype
+memory only. Leaving modified settings offers Keep editing, Save changes, or Discard edits.
+Frequency editors use numeric keys, `#` for a decimal point, `*` to delete, and P1/P2 to move the cursor.
+RF band limits and actual radio writes are not implemented by this browser prototype. The channel list remains
+under Apps -> Channels.
 
 Select the message field and press OK to enter keypad-editing mode. P1/P2 move the insertion point; Up/Down
 leave editing and move between fields. Press OK to finish editing, then Down and OK to save a draft.
@@ -109,6 +117,27 @@ Read `upstream/docs/menu-system.md`, `upstream/docs/keypad-input.md`,
 `upstream/docs/rtos-and-memory.md`, `upstream/docs/patch-patterns.md`, and `upstream/CLAUDE.md`.
 Use the existing out-of-tree patch workflow described in `upstream/tools/README.md`; do not modify the imported
 snapshot just to add a feature.
+
+### Firmware UI port: current build status
+
+The approved GUI is still a browser prototype; **no redesigned firmware image has been produced yet**.
+The native build prerequisites are installed in the existing WSL distro. The compiler is the project's
+official pinned compiler-only image, `ghcr.io/radiofoundry/rfoundry-csky-gcc14:20261011b`
+(GCC 14.2.0 / binutils 2.43.1), extracted locally to
+`\\wsl.localhost\K2DebianKernelBuilder\root\dm32-errant-build\opt\csky-elf`.
+It contains no radio firmware.
+
+`tools/csky-build.sh` implements the upstream builder's `--cskybuild` wrapper contract. Set `CSKY_GCC_DIR`
+to that toolchain's `bin` directory (using `WSLENV` with `/p` when passing a Windows path). It translates the
+builder's `csky-abiv2-elf-*` executable names to this compiler's `csky-elf-*` names; the builder still supplies
+`-mcpu=ck803s`.
+
+Do not use the upstream API header as an L01.048 integration profile. It explicitly targets DM32.00.01.048.
+For example, its fill-rectangle address `0x03017c50` falls inside another function in the user-supplied L01 image;
+L01's fill primitive was identified at `0x03016ff0`, and its keypad scan at `0x03012c58`.
+These disassembly observations are not a complete, validated Home/menu/service hook profile. The stock-task
+integration points and radio-state bindings must be verified against the exact input hash before producing
+a UI patch. No original firmware, per-unit sector, or physical radio has been modified.
 
 ## Run the stock UI locally
 

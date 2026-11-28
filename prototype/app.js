@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-import { RadioModel, KeypadEditor, channels, zones, contacts } from "./model.js";
+import { RadioModel, KeypadEditor, zones, contacts } from "./model.js";
 
 let radio = new RadioModel();
 let catalog = null;
@@ -14,6 +14,7 @@ let textEditing = false;
 let keypad = null;
 let keypadOwner = null;
 let keypadTimer;
+let channelField = null;
 const content = document.querySelector("#screen-content");
 const lcd = document.querySelector("#lcd");
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
@@ -23,7 +24,8 @@ const titles = {
   messages: ["Messages", "message"], compose: ["New message", "edit"], recipients: ["Send to", "people"],
   drafts: ["Drafts", "edit"], outbox: ["Outbox", "send"], inbox: ["Inbox", "message"],
   scan: ["Scan", "scan"], tools: ["Tools", "tools"], settings: ["Settings", "settings"],
-  display: ["Display", "display"], channelInfo: ["Channel details", "channels"],
+  display: ["Display", "display"], channelSettings: ["Channel settings", "channels"],
+  channelField: ["Edit channel", "edit"], channelChoice: ["Choose setting", "settings"],
   position: ["Position", "location"], catalog: ["Stock feature library", "book"],
   catalogGroup: ["Mapped controls", "book"], reference: ["Mapped feature", "info"],
   sentPreview: ["Message preview", "message"],
@@ -74,8 +76,37 @@ function beginMessage(recipient = "", draftId = null) {
   render();
 }
 
+function openChannelSettings() {
+  finishText();
+  channelField = null;
+  radio.openChannelSettings();
+  render();
+}
+
+function openChannelField(field, label) {
+  finishText();
+  channelField = { field, label };
+  keypad = new KeypadEditor(String(radio.channelDraft[field]), 800, field === "name" ? 16 : 9);
+  keypadOwner = radio.channelDraft;
+  if (field !== "name") keypad.mode = "123";
+  radio.open("channelField");
+  textEditing = true;
+  render();
+}
+
+function saveChannelField() {
+  radio.updateChannelField(channelField.field, keypad.text);
+  finishText();
+  channelField = null;
+  radio.back();
+}
+
+function channelChoice(field, label, options) {
+  go("channelChoice", { field, label, options });
+}
+
 function keypadInput(key) {
-  if (!textEditing || !radio.compose) {
+  if (!textEditing || (!radio.compose && radio.screen.name !== "channelField")) {
     if (/^[1-9]$/.test(key)) {
       if (radio.screen.name === "home") requestApps();
       const index = Number(key) - 1;
@@ -88,9 +119,13 @@ function keypadInput(key) {
   invoke(() => {
     clearTimeout(keypadTimer);
     if (key === "*") keypad.erase();
+    else if (key === "#" && channelField && channelField.field !== "name") {
+      keypad.commit();
+      keypad.insert(".");
+    }
     else if (key === "#") keypad.cycleMode();
     else keypad.press(key, performance.now());
-    radio.updateMessage(keypad.text);
+    if (radio.screen.name === "compose") radio.updateMessage(keypad.text);
     render(false, false);
     if (keypad.pending) {
       const owner = keypad;
@@ -120,18 +155,18 @@ function empty(glyph, title, text) {
 function homeView() {
   const active = radio.activeChannel;
   const other = radio.active === "A" ? "B" : "A";
-  const standby = channels.find(channel => channel.id === radio.slots[other]);
-  actions.push(() => go("channels"), () => { radio.active = other; render(); }, () => go("zones"), requestApps);
+  const standby = radio.channels.find(channel => channel.id === radio.slots[other]);
+  actions.push(openChannelSettings, () => { radio.active = other; radio.screen.focus = 0; render(); }, () => go("zones"), requestApps);
   const receiving = scenario === "receive";
   const activity = receiving ? "Demo RX / TEST GROUP A" : radio.scan ? "Scanning preview / 3 channels" : "P1 selects A / P2 selects B";
   return `<div class="home-layout">
-    <button class="hero-channel ${radio.screen.focus === 0 ? "selected" : ""}" data-select="0" aria-label="Choose active channel">
-      <span class="hero-top">RECEIVER ${radio.active} / ACTIVE <span class="mode-tag ${active.mode === "DMR" ? "dmr" : ""}">${active.mode}</span></span>
+    <button class="hero-channel ${radio.screen.focus === 0 ? "selected" : ""}" data-select="0" aria-label="Active channel settings">
+      <span class="hero-top">RECEIVER ${radio.active} / ACTIVE <span class="mode-tag ${active.mode === "DMR" ? "dmr" : ""}">${active.mode} / ${active.power[0]}</span></span>
       <div class="frequency">${active.frequency}</div>
-      <span class="channel-name">${active.name}<small>${active.mode === "DMR" ? active.detail : "SIMPLEX"}</small></span>
+      <span class="channel-name">${escape(active.name)}<small>${escape(active.detail)}</small></span>
     </button>
     ${radio.dual ? `<button class="standby-channel ${radio.screen.focus === 1 ? "selected" : ""}" data-select="1" aria-label="Switch active receiver">
-      <span class="slot-letter">${other}</span><span><div class="standby-frequency">${standby.frequency}</div><div class="standby-caption">${standby.name} / standby</div></span>
+      <span class="slot-letter">${other}</span><span><div class="standby-frequency">${standby.frequency}</div><div class="standby-caption">${escape(standby.name)} / standby</div></span>
       <span class="mode-tag ${standby.mode === "DMR" ? "dmr" : ""}">${standby.mode}</span></button>` : `<div class="activity-bar">Single-receiver view / ${other} hidden</div>`}
     <div class="home-shortcuts"><button class="zone-pill ${radio.screen.focus === 2 ? "selected" : ""}" data-select="2" aria-label="Choose zone">${icon("zone")}<span>${radio.currentZone.name}</span>${icon("chevron")}</button>
     <button class="zone-pill ${radio.screen.focus === 3 ? "selected" : ""}" data-select="3" aria-label="Open apps">${icon("radio")}Apps</button></div>
@@ -201,7 +236,7 @@ function screenView() {
       ${row("GNSS controls", "View the mapped feature list", "book", () => openCatalogGroup("gnss"))}`;
     case "settings": return `<div class="item-list">
       ${row("Display & motion", "Text, transitions & dual watch", "display", () => go("display"))}
-      ${row("Active channel", radio.activeChannel.detail, "channels", () => go("channelInfo"))}
+      ${row("Active channel", radio.activeChannel.detail, "channels", openChannelSettings)}
       ${row("Audio & alerts", "Stock control reference", "radio", () => openCatalogGroup("voice"))}
       ${row("Key assignments", "Stock control reference", "channels", () => openCatalogGroup("keys"))}
       ${row("All stock settings", "Nothing hidden or discarded", "book", () => go("catalog"))}
@@ -212,11 +247,28 @@ function screenView() {
       ${row("Dual watch", "Show the standby receiver", "radio", () => { radio.dual = !radio.dual; render(); }, radio.dual ? "On" : "Off")}
       ${row("Stock display settings", "Mapped colors & controls", "book", () => openCatalogGroup("display"))}
     </div>`;
-    case "channelInfo": return `<div class="info-card"><h3>${radio.activeChannel.name}</h3>${[
-      ["Frequency", `${radio.activeChannel.frequency} MHz`], ["Mode", radio.activeChannel.mode],
-      ["Channel", radio.activeChannel.detail], ["Receiver", radio.active], ["Power", "Low (demo)"],
-    ].map(([label, value]) => `<div class="info-pair"><span>${label}</span><strong>${value}</strong></div>`).join("")}</div>
-      ${row("Mapped channel settings", "Reference only / no firmware edit", "book", () => openCatalogGroup(radio.activeChannel.mode === "FM" ? "fm-channel" : "channel"))}`;
+    case "channelSettings": {
+      const draft = radio.channelDraft;
+      return `<div class="section-heading">RECEIVER ${radio.active} / LOCAL DRAFT</div><div class="item-list channel-settings">
+        ${row("Name", "", "edit", () => openChannelField("name", "Channel name"), draft.name)}
+        ${row("Receive frequency", "MHz / prototype only", "channels", () => openChannelField("frequency", "Receive frequency"), draft.frequency)}
+        ${row("Transmit frequency", "MHz / prototype only", "channels", () => openChannelField("txFrequency", "Transmit frequency"), draft.txFrequency)}
+        ${row("Power", "", "radio", () => channelChoice("power", "Power", ["Low", "Mid", "High"]), draft.power)}
+        ${row("Mode", "", "radio", () => channelChoice("mode", "Mode", ["FM", "DMR"]), draft.mode)}
+        ${draft.mode === "DMR" ?
+          row("Time slot", "", "clock", () => channelChoice("slot", "Time slot", [1, 2]), String(draft.slot)) +
+          row("Color code", "", "settings", () => channelChoice("colorCode", "Color code", Array.from({ length: 16 }, (_, index) => index)), String(draft.colorCode)) :
+          row("Bandwidth", "", "channels", () => channelChoice("bandwidth", "Bandwidth", ["Wide", "Narrow"]), draft.bandwidth)}
+        ${row("Save changes", "Apply to prototype memory only", "check", () => { radio.saveChannelSettings(); render(true); notify("Channel saved / prototype only"); })}
+        ${row("More stock settings", "Reference-only mapped controls", "book", () => openCatalogGroup(draft.mode === "FM" ? "fm-channel" : "channel"))}</div>`;
+    }
+    case "channelChoice": return `<div class="item-list">${screen.options.map(value =>
+      row(String(value), "", "settings", () => { radio.updateChannelField(screen.field, value); radio.back(); render(true); },
+        radio.channelDraft[screen.field] === value ? "Selected" : "")).join("")}</div>`;
+    case "channelField": return `<div class="info-card"><h3>${escape(channelField.label)}</h3><p>OK accepts this field. Back cancels it.</p></div>
+      <label class="composer-label" for="message-text">${channelField.field === "name" ? keypad.mode : "MHz / numeric"}<span>${keypad.limit - keypad.text.length} left</span></label>
+      <textarea id="message-text" class="composer-text keypad-editing" readonly aria-label="Channel field value">${escape(keypad.text)}</textarea>
+      <div class="activity-bar">* Delete / # ${channelField.field === "name" ? "case" : "decimal"} / P1-P2 cursor</div>`;
     case "catalog":
       if (catalogError) return empty("info", "Library unavailable", catalogError);
       if (!catalog) return empty("book", "Loading library", "Reading the local stock UI map.");
@@ -258,7 +310,8 @@ function openCatalogGroup(id) {
 function render(reverse = false, animate = true) {
   actions = [];
   const [title, glyph] = titles[radio.screen.name];
-  const actualTitle = radio.screen.name === "catalogGroup" ? groupNames[radio.screen.groupId] || radio.screen.groupId : title;
+  const actualTitle = radio.screen.name === "catalogGroup" ? groupNames[radio.screen.groupId] || radio.screen.groupId :
+    radio.screen.name === "channelChoice" ? radio.screen.label : title;
   document.querySelector("#status-strip").innerHTML = `${icon("signal")}<span>DEMO</span><span class="status-activity">${scenario === "receive" ? "RX" : radio.scan ? "SCAN" : ""}</span><span class="status-right">20:36 ${icon("battery")}85%</span>`;
   document.querySelector("#screen-heading").innerHTML = `${icon(glyph)}<h2>${escape(actualTitle)}</h2><span class="count">${radio.active}</span>`;
   content.innerHTML = screenView();
@@ -273,7 +326,8 @@ function render(reverse = false, animate = true) {
   document.body.classList.toggle("touch-inspection", touchInspection);
   lcd.classList.toggle("large-text", largeText);
   document.querySelector("#motion-toggle").checked = radio.motion;
-  document.querySelector("#softkeys").innerHTML = `<span>${textEditing ? "OK Done" : actions.length ? "OK Select" : "View only"}</span><span>Back / hold Home</span>`;
+  const homeAction = ["OK Edit channel", "OK Activate", "OK Zone", "OK Apps"][radio.screen.focus];
+  document.querySelector("#softkeys").innerHTML = `<span>${radio.screen.name === "home" ? homeAction : radio.screen.name === "channelField" ? "OK Accept" : textEditing ? "OK Done" : actions.length ? "OK Select" : "View only"}</span><span>Back / hold Home</span>`;
   content.querySelectorAll("[data-select]").forEach(button => {
     button.tabIndex = touchInspection ? 0 : -1;
     button.onclick = () => invoke(() => {
@@ -318,9 +372,10 @@ function renderDialog() {
     if (wasOpen) document.querySelector("#message-text")?.focus();
     return;
   }
-  overlay.innerHTML = `<div class="modal" role="dialog" aria-modal="true" aria-label="Unsaved message"><h3>Keep this message?</h3><p>Your edits aren't saved. Choose what happens next.</p>
+  const channel = dialog.kind === "channel";
+  overlay.innerHTML = `<div class="modal" role="dialog" aria-modal="true" aria-label="${channel ? "Unsaved channel settings" : "Unsaved message"}"><h3>${channel ? "Save channel changes?" : "Keep this message?"}</h3><p>Your edits aren't saved. Choose what happens next.</p>
     <button data-dialog="keep" class="${dialog.focus === 0 ? "selected" : ""}">Keep editing</button>
-    <button data-dialog="save" class="${dialog.focus === 1 ? "selected" : ""}" ${radio.compose.text.trim() ? "" : "disabled"}>Save draft</button>
+    <button data-dialog="save" class="${dialog.focus === 1 ? "selected" : ""}" ${dialogCanSave() ? "" : "disabled"}>${channel ? "Save changes" : "Save draft"}</button>
     <button data-dialog="discard" class="danger ${dialog.focus === 2 ? "selected" : ""}">Discard edits</button></div>`;
   overlay.querySelectorAll("[data-dialog]").forEach(button => {
     button.onclick = () => { if (touchInspection) resolveDialog(button.dataset.dialog); };
@@ -338,27 +393,71 @@ function resolveDialog(choice) {
       return;
     }
     finishText();
-    if (choice === "save") radio.saveDraft();
+    const channel = dialog.kind === "channel";
+    if (channel) {
+      if (choice === "save" && radio.screen.name === "channelField") {
+        radio.updateChannelField(channelField.field, keypad.text);
+      }
+      channelField = null;
+      while (radio.screen.name !== "channelSettings" && radio.history.length) radio.back();
+      if (radio.screen.name !== "channelSettings") throw new Error("Channel editor history was lost.");
+      if (choice === "save") radio.saveChannelSettings();
+      else radio.discardChannelSettings();
+    } else if (choice === "save") radio.saveDraft();
     else radio.discardMessage();
     dialog = null;
     if (destination === "apps") { radio.home(); radio.open("apps"); }
     if (destination === "home") radio.home();
     render(true);
-    if (choice === "save") notify("Draft saved in prototype memory");
+    if (choice === "save") notify(channel ? "Channel saved / prototype only" : "Draft saved in prototype memory");
   });
+}
+
+function dialogCanSave() {
+  return dialog.kind === "channel" || Boolean(radio.compose.text.trim());
+}
+
+function leaveChannel(destination) {
+  if (!radio.channelDraft) return false;
+  const pending = radio.screen.name === "channelField" &&
+    keypad.text !== String(radio.channelDraft[channelField.field]);
+  const resumeEditing = textEditing;
+  finishText();
+  if (radio.dirtyChannel || pending) {
+    dialog = { kind: "channel", focus: 0, destination, resumeEditing };
+    renderDialog();
+    return true;
+  }
+  channelField = null;
+  while (radio.screen.name !== "channelSettings" && radio.history.length) radio.back();
+  if (radio.screen.name !== "channelSettings") throw new Error("Channel editor history was lost.");
+  radio.discardChannelSettings();
+  return false;
 }
 
 function leaveCompose(destination) {
   if (radio.screen.name !== "compose") return false;
   const resumeEditing = textEditing;
   finishText();
-  if (radio.dirtyMessage) { dialog = { focus: 0, destination, resumeEditing }; renderDialog(); return true; }
+  if (radio.dirtyMessage) { dialog = { kind: "message", focus: 0, destination, resumeEditing }; renderDialog(); return true; }
   radio.discardMessage();
   return false;
 }
 
 function requestBack() {
   if (dialog) { resolveDialog("keep"); return; }
+  if (radio.screen.name === "channelField") {
+    finishText();
+    channelField = null;
+    radio.back();
+    render(true);
+    return;
+  }
+  if (radio.screen.name === "channelSettings") {
+    if (leaveChannel("back")) return;
+    render(true);
+    return;
+  }
   if (radio.screen.name === "compose") {
     if (leaveCompose("back")) return;
     render(true);
@@ -371,6 +470,7 @@ function requestBack() {
 function requestApps() {
   if (dialog || radio.screen.name === "apps") return;
   if (leaveCompose("apps")) return;
+  if (leaveChannel("apps")) return;
   if (radio.screen.name !== "home") radio.home();
   radio.open("apps");
   render();
@@ -379,6 +479,7 @@ function requestApps() {
 function requestHome() {
   if (dialog) return;
   if (leaveCompose("home")) return;
+  if (leaveChannel("home")) return;
   finishText();
   radio.home();
   render(true);
@@ -386,6 +487,7 @@ function requestHome() {
 
 function selectFocused() {
   if (dialog) { resolveDialog(["keep", "save", "discard"][dialog.focus]); return; }
+  if (radio.screen.name === "channelField") { invoke(() => { saveChannelField(); render(true); }); return; }
   if (textEditing) { finishText(); render(false, false); return; }
   invoke(() => {
     if (!actions[radio.screen.focus]) { notify("This screen is view-only."); return; }
@@ -396,10 +498,11 @@ function selectFocused() {
 function moveFocus(delta) {
   if (dialog) {
     do { dialog.focus = (dialog.focus + delta + 3) % 3; }
-    while (dialog.focus === 1 && !radio.compose.text.trim());
+    while (dialog.focus === 1 && !dialogCanSave());
     renderDialog();
     return;
   }
+  if (radio.screen.name === "channelField") { notify("P1/P2 move the cursor. OK accepts; Back cancels."); return; }
   if (textEditing) finishText();
   if (!actions.length) return;
   do { radio.screen.focus = (radio.screen.focus + delta + actions.length) % actions.length; }
@@ -409,14 +512,14 @@ function moveFocus(delta) {
     button.classList.toggle("selected", Number(button.dataset.select) === radio.screen.focus);
   });
   showFocus();
-  if (radio.screen.name === "compose") render(false, false);
+  if (radio.screen.name === "compose" || radio.screen.name === "home") render(false, false);
 }
 
 function hardware(key) {
   if (/^[0-9*#]$/.test(key)) {
     if (dialog) {
       const index = Number(key) - 1;
-      if (!Number.isInteger(index) || index < 0 || index > 2 || (index === 1 && !radio.compose.text.trim())) {
+      if (!Number.isInteger(index) || index < 0 || index > 2 || (index === 1 && !dialogCanSave())) {
         notify("Use Up/Down and OK for this confirmation.");
       } else { dialog.focus = index; renderDialog(); }
     } else keypadInput(key);
@@ -429,6 +532,7 @@ function hardware(key) {
     if (textEditing && !dialog) { keypad.move(delta); render(false, false); }
     else if (radio.screen.name === "home" && !dialog) {
       radio.active = key === "left" ? "A" : "B";
+      radio.screen.focus = 0;
       render(false, false);
     } else moveFocus(delta);
   }
@@ -512,7 +616,7 @@ document.querySelectorAll("[data-scenario]").forEach(button => {
 document.querySelector("#reset-prototype").onclick = () => {
   if (!confirm("Reset this prototype's channels, drafts, and simulated sends? The stock emulator is not affected.")) return;
   finishText();
-  radio = new RadioModel(); dialog = null; scenario = "quiet"; largeText = false; keypad = null; keypadOwner = null;
+  radio = new RadioModel(); dialog = null; scenario = "quiet"; largeText = false; keypad = null; keypadOwner = null; channelField = null;
   document.querySelectorAll("[data-scenario]").forEach(button => button.classList.toggle("active", button.dataset.scenario === "quiet"));
   render();
   notify("Prototype reset / stock unchanged");

@@ -104,3 +104,30 @@ test("a full keypad message can still cycle its last character but rejects inser
   editor.press("3", 300);
   assert.equal(editor.text, "x".repeat(127) + "d");
 });
+
+test("channel settings are staged and saved only to the selected channel record", () => {
+  const radio = new RadioModel();
+  const other = { ...radio.channels[0] };
+  radio.openChannelSettings();
+  radio.updateChannelField("frequency", "433.55");
+  radio.updateChannelField("power", "High");
+  assert.equal(radio.activeChannel.frequency, "433.50000");
+  assert.equal(radio.dirtyChannel, true);
+  radio.saveChannelSettings();
+  assert.equal(radio.activeChannel.frequency, "433.55000");
+  assert.equal(radio.activeChannel.power, "High");
+  assert.deepEqual(radio.channels[0], other);
+  assert.equal(new RadioModel().activeChannel.frequency, "433.50000");
+});
+
+test("invalid channel edits and cancelled drafts leave the original channel unchanged", () => {
+  const radio = new RadioModel();
+  radio.openChannelSettings();
+  assert.throws(() => radio.updateChannelField("frequency", "abc"), /Use MHz/);
+  assert.equal(radio.channelDraft.frequency, "433.50000");
+  assert.throws(() => radio.updateChannelField("id", "other"), /Unknown channel setting/);
+  radio.updateChannelField("name", "MY CHANNEL");
+  radio.discardChannelSettings();
+  assert.equal(radio.activeChannel.name, "TEST DMR A");
+  assert.equal(radio.screen.name, "home");
+});

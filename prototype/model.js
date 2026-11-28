@@ -20,12 +20,13 @@ const KEYPAD_TEXT = {
 };
 
 export class KeypadEditor {
-  constructor(text = "", delay = 800) {
+  constructor(text = "", delay = 800, limit = 128) {
     this.text = text;
     this.cursor = text.length;
     this.mode = "abc";
     this.delay = delay;
     this.pending = null;
+    this.limit = limit;
   }
 
   commit() { this.pending = null; }
@@ -50,7 +51,7 @@ export class KeypadEditor {
   }
 
   insert(character) {
-    if (this.text.length >= 128) throw new Error("Message full: delete a character before adding more.");
+    if (this.text.length >= this.limit) throw new Error(`${this.limit === 128 ? "Message" : "Field"} full: delete a character before adding more.`);
     this.text = this.text.slice(0, this.cursor) + character + this.text.slice(this.cursor);
     this.cursor++;
   }
@@ -76,6 +77,10 @@ export class KeypadEditor {
 
 export class RadioModel {
   constructor() {
+    this.channels = channels.map(channel => ({
+      ...channel, txFrequency: channel.frequency, power: "Low", slot: channel.id === "dmr-b" ? 2 : 1,
+      colorCode: 1, bandwidth: "Wide",
+    }));
     this.active = "B";
     this.slots = { A: "fm", B: "dmr-a" };
     this.zone = "all";
@@ -88,11 +93,66 @@ export class RadioModel {
     this.drafts = [];
     this.outbox = [];
     this.sequence = 0;
+    this.channelDraft = null;
   }
 
-  get activeChannel() { return channels.find(channel => channel.id === this.slots[this.active]); }
+  get activeChannel() { return this.channels.find(channel => channel.id === this.slots[this.active]); }
   get currentZone() { return zones.find(zone => zone.id === this.zone); }
-  get availableChannels() { return channels.filter(channel => this.currentZone.channels.includes(channel.id)); }
+  get availableChannels() { return this.channels.filter(channel => this.currentZone.channels.includes(channel.id)); }
+
+  openChannelSettings() {
+    this.channelDraft = { ...this.activeChannel };
+    this.open("channelSettings");
+  }
+
+  get dirtyChannel() {
+    if (!this.channelDraft) return false;
+    const original = this.channels.find(channel => channel.id === this.channelDraft.id);
+    return Object.keys(original).some(key => original[key] !== this.channelDraft[key]);
+  }
+
+  updateChannelField(field, value) {
+    if (!this.channelDraft) throw new Error("No channel is being edited.");
+    if (!["name", "frequency", "txFrequency", "power", "mode", "slot", "colorCode", "bandwidth"].includes(field)) {
+      throw new Error("Unknown channel setting.");
+    }
+    const candidate = { ...this.channelDraft, [field]: value };
+    this.channelDraft[field] = this.validateChannel(candidate)[field];
+  }
+
+  validateChannel(channel) {
+    const validFrequency = value => {
+      if (!/^\d{1,3}(?:\.\d{1,5})?$/.test(value) || Number(value) <= 0) {
+        throw new Error("Use MHz, for example 145.50000. RF band limits are not tested in this prototype.");
+      }
+      return Number(value).toFixed(5);
+    };
+    const name = channel.name.trim();
+    if (!name || name.length > 16) throw new Error("Channel names need 1-16 characters.");
+    if (!["FM", "DMR"].includes(channel.mode)) throw new Error("Choose FM or DMR.");
+    if (!["Low", "Mid", "High"].includes(channel.power)) throw new Error("Choose a valid power level.");
+    if (![1, 2].includes(channel.slot)) throw new Error("Choose slot 1 or 2.");
+    if (!Number.isInteger(channel.colorCode) || channel.colorCode < 0 || channel.colorCode > 15) throw new Error("Color code must be 0-15.");
+    if (!["Wide", "Narrow"].includes(channel.bandwidth)) throw new Error("Choose Wide or Narrow bandwidth.");
+    return { ...channel, name, frequency: validFrequency(channel.frequency), txFrequency: validFrequency(channel.txFrequency) };
+  }
+
+  saveChannelSettings() {
+    if (!this.channelDraft) throw new Error("No channel is being edited.");
+    const saved = this.validateChannel(this.channelDraft);
+    saved.detail = saved.mode === "DMR" ? `Slot ${saved.slot} / CC ${saved.colorCode}` :
+      `${saved.bandwidth} / ${saved.frequency === saved.txFrequency ? "simplex" : "split TX"}`;
+    const index = this.channels.findIndex(channel => channel.id === saved.id);
+    if (index < 0) throw new Error("The channel being edited no longer exists.");
+    this.channels[index] = saved;
+    this.channelDraft = null;
+    this.back();
+  }
+
+  discardChannelSettings() {
+    this.channelDraft = null;
+    this.back();
+  }
 
   open(name, data = {}) {
     this.history.push({ ...this.screen });

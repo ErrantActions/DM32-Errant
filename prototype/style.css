@@ -24,6 +24,7 @@ button,a,input,textarea{font:inherit}button{cursor:pointer}button:disabled{curso
 .lcd{pointer-events:none}.touch-inspection .lcd{pointer-events:auto}#softkeys>span{font-size:10px;font-weight:600;color:#b7ced2}#softkeys>span:first-child{color:var(--mint)}
 .item-shortcut{font-size:9px;color:#90b3bd;margin-right:5px}.app-tile{position:relative}.tile-shortcut{position:absolute;right:8px;top:5px;color:#8eaab3;font-size:10px;font-weight:500}.keypad-editing{border-color:var(--mint);caret-color:var(--mint)}
 .home-shortcuts{display:grid;grid-template-columns:minmax(0,1fr) 65px;gap:6px}
+.channel-settings .item-value{max-width:80px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .encoder-controls{display:flex;align-items:center;gap:5px;margin-left:auto;font-size:8px;color:#9ab3b8}.encoder-controls button{width:24px;height:24px;background:#30464e;border:1px solid #6b838a;border-radius:50%;color:#d9edef;font-size:14px}.device-mark{margin-left:0}
 .hardware-keys{padding:17px 25px 4px;gap:12px}.hardware-keys>button{width:69px;height:82px}.hardware-keys>.menu-key{border-color:#79a99e;color:#b5f1de}.hardware-keys>.home-back-key{color:#b5d7cb}
 .direction-pad{grid-template-columns:38px 38px 38px;grid-template-rows:26px 30px 26px;gap:3px}.direction-pad button{height:auto;font-size:11px;font-weight:700;border-radius:6px}.pad-up{grid-column:2;grid-row:1}.pad-left{grid-column:1;grid-row:2}.pad-right{grid-column:3;grid-row:2}.pad-down{grid-column:2;grid-row:3}.pad-center{grid-column:2;grid-row:2;border-radius:6px;background:#20333b}
