@@ -125,6 +125,10 @@ The native C frontend now builds into the actual stock L01.048 application and r
 It is **a first integration build, not the completed whole-UI redesign or a flashable release**.
 Home, the app grid, Tools and the channel-settings selector use the new graphics. Names/frequencies come
 from real stock channel snapshots; the original status strip and radio tasks remain in place.
+The native skin uses dithered RGB565 gradients, raised cards with shadows/highlights, color-coded icon badges
+and a stronger frequency hierarchy. Decorative contours are artwork, not simulated RF activity.
+The late stock receiver-mode bitmap is suppressed only while the native Home shell owns the display;
+stock screens retain their original renderer, preventing a cyan legacy badge from overpainting the new cards.
 Up/Down selects on Home without tuning. P1/P2 selects real A/B receivers idempotently.
 Menu/OK on the active channel opens that channel's settings.
 

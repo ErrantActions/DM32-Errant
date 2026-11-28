@@ -10,6 +10,10 @@
 #define MUTED RGB(151,178,187)
 #define ACCENT RGB(99,235,201)
 #define BORDER RGB(52,81,89)
+#define SKY RGB(104,181,255)
+#define VIOLET RGB(183,155,255)
+#define CYAN RGB(87,219,235)
+#define AMBER RGB(255,196,112)
 #define MODE (*(volatile uint8_t *)0x000320af)
 #define SETTINGS ((volatile uint8_t *)0x0003e9b0)
 #define PEND ((void (*)(void *,unsigned))0x0300c500)
@@ -41,6 +45,7 @@ UiState native_ui_state;
 volatile uint32_t native_ui_frames;
 volatile uint32_t native_ui_home_calls;
 static const char *const app_names[] = {"Channel setup","Contacts","Messages","Scan","Tools","Settings"};
+static const uint16_t app_colors[] = {ACCENT,SKY,VIOLET,CYAN,AMBER,RGB(156,193,216)};
 static const char *const tool_names[] = {"Call log","Roaming","GNSS","APRS"};
 static const char *const field_names[] = {"Receive frequency","Transmit frequency","Power","Mode","Time slot / bandwidth","Color code / tones","Channel name","All stock settings"};
 
@@ -85,21 +90,67 @@ static void frequency(char *out,uint32_t value)
     decimal(out+4,value%100000u,5);
 }
 
-static void rect(int y,int x,int top,int width,int height,uint16_t color,int radius)
+static bool row_span(int y,int x,int top,int width,int height,int radius,int *start,int *end)
 {
-    if(y<top || y>=top+height) return;
+    if(y<top || y>=top+height) return false;
     int inset=0;
     int dy=y-top<radius ? radius-(y-top)-1 : y>=top+height-radius ? y-(top+height-radius) : 0;
     if(dy) while(inset<radius && (radius-inset-1)*(radius-inset-1)+dy*dy>radius*radius) inset++;
-    int start=x+inset,end=x+width-inset;
-    if(start<0) start=0;
-    if(end>240) end=240;
+    *start=x+inset;*end=x+width-inset;
+    if(*start<0) *start=0;
+    if(*end>240) *end=240;
+    return true;
+}
+static void rect(int y,int x,int top,int width,int height,uint16_t color,int radius)
+{
+    int start,end;
+    if(!row_span(y,x,top,width,height,radius,&start,&end)) return;
     for(int i=start;i<end;i++) native_ui_state.row[i]=color;
+}
+static uint16_t mix(uint16_t a,uint16_t b,unsigned weight)
+{
+    unsigned inverse=256-weight;
+    unsigned r=((a>>11)*inverse+(b>>11)*weight)>>8;
+    unsigned g=(((a>>5)&63)*inverse+((b>>5)&63)*weight)>>8;
+    unsigned blue=((a&31)*inverse+(b&31)*weight)>>8;
+    return (uint16_t)((r<<11)|(g<<5)|blue);
+}
+static void gradient(int y,int x,int top,int width,int height,uint16_t light,uint16_t dark,int radius)
+{
+    int start,end;
+    if(!row_span(y,x,top,width,height,radius,&start,&end)) return;
+    unsigned weight=height>1?(unsigned)(y-top)*256u/(unsigned)(height-1):0;
+    unsigned inverse=256-weight;
+    unsigned r=(light>>11)*inverse+(dark>>11)*weight;
+    unsigned g=((light>>5)&63)*inverse+((dark>>5)&63)*weight;
+    unsigned b=(light&31)*inverse+(dark&31)*weight;
+    static const uint8_t bayer[]={0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5};
+    for(int i=start;i<end;i++) {
+        /* Ordered dithering keeps shallow RGB565 gradients from forming hard bands. */
+        unsigned threshold=bayer[((unsigned)y&3)*4+((unsigned)i&3)]*16u+8;
+        unsigned rr=(r>>8)+((r&255)>threshold),gg=(g>>8)+((g&255)>threshold),bb=(b>>8)+((b&255)>threshold);
+        native_ui_state.row[i]=(uint16_t)((rr<<11)|(gg<<5)|bb);
+    }
+}
+static void panel(int y,int x,int top,int width,int height,bool selected,uint16_t light,uint16_t dark)
+{
+    rect(y,x-1,top+4,width+2,height,RGB(4,9,15),10);
+    rect(y,x,top+2,width,height,RGB(8,16,23),9);
+    if(selected) rect(y,x-1,top-1,width+2,height+2,RGB(32,91,82),9);
+    gradient(y,x,top,width,height,RGB(67,104,119),RGB(31,51,65),8);
+    if(selected) rect(y,x,top,width,height,ACCENT,8);
+    gradient(y,x+2,top+2,width-4,height-4,light,dark,6);
+    rect(y,x+9,top+2,width-18,1,mix(light,FG,38),0);
 }
 static void box(int y,int x,int top,int width,int height,bool selected)
 {
-    rect(y,x,top,width,height,selected?ACCENT:BORDER,8);
-    rect(y,x+2,top+2,width-4,height-4,CARD,6);
+    panel(y,x,top,width,height,selected,RGB(31,53,69),RGB(17,32,44));
+}
+static void badge(int y,int x,int top,int width,int height,uint16_t color)
+{
+    rect(y,x,top+2,width,height,RGB(8,16,24),7);
+    gradient(y,x,top,width,height,mix(color,FG,24),mix(color,BG,140),6);
+    rect(y,x+5,top+1,width-10,1,mix(color,FG,80),0);
 }
 static uint16_t blend(uint16_t foreground,uint16_t background,unsigned alpha)
 {
@@ -137,6 +188,16 @@ static void line(int row,int x0,int y0,int x1,int y1,uint16_t color)
         if(e<=dx) {error+=dx;y0+=sy;}
     }
 }
+static void ring(int y,int cx,int cy,int radius,int thickness,uint16_t color)
+{
+    int dy=y-cy;
+    if(dy<-radius || dy>radius) return;
+    int inner=radius-thickness;
+    for(int dx=-radius;dx<=radius;dx++) {
+        int distance=dx*dx+dy*dy;
+        if(distance<=radius*radius && distance>=inner*inner) rect(y,cx+dx,y,1,1,color,0);
+    }
+}
 static void icon(int y,int x,int top,unsigned kind,uint16_t color)
 {
     if(y<top || y>top+24) return;
@@ -146,7 +207,7 @@ static void icon(int y,int x,int top,unsigned kind,uint16_t color)
             rect(y,x+3+(i*5)%12,top+1+i*7,3,6,color,1);
         }
     } else if(kind==1) {
-        box(y,x+6,top+1,10,9,false);
+        ring(y,x+11,top+6,4,2,color);
         line(y,x+2,top+21,x+2,top+13,color);
         line(y,x+2,top+13,x+20,top+13,color);
         line(y,x+20,top+13,x+20,top+21,color);
@@ -155,7 +216,7 @@ static void icon(int y,int x,int top,unsigned kind,uint16_t color)
         line(y,x+20,top+16,x+5,top+16,color);line(y,x+5,top+16,x,top+21,color);
         line(y,x,top+21,x,top+2,color);line(y,x+5,top+7,x+15,top+7,color);
     } else if(kind==3) {
-        box(y,x,top,22,22,false);line(y,x+11,top+11,x+20,top+2,color);
+        ring(y,x+11,top+11,10,2,color);line(y,x+11,top+11,x+20,top+2,color);
         line(y,x+6,top+11,x+16,top+11,color);line(y,x+11,top+6,x+11,top+16,color);
     } else {
         line(y,x+2,top+21,x+18,top+5,color);
@@ -191,6 +252,16 @@ static void launch(unsigned category,unsigned field)
     }
     u->macro_length=(uint8_t)n;u->macro_index=0;u->macro_ticks=0;
     u->notice=0;
+}
+
+extern void native_ui_legacy_mode_badge(unsigned receiver,unsigned mode,unsigned color);
+void native_ui_mode_badge(unsigned receiver,unsigned mode,unsigned color)
+{
+    if(native_ui_state.ready && MODE==0 && !native_ui_state.macro_length) {
+        native_ui_state.dirty=1;
+        return;
+    }
+    native_ui_legacy_mode_badge(receiver,mode,color);
 }
 
 unsigned native_ui_scan(void)
@@ -301,40 +372,66 @@ void native_ui_paint(void)
     decimal(u->value[4],(u->record[a][13]&16u)?2:1,1);
     decimal(u->value[5],u->record[a][13]&15u,2);
     for(int y=27;y<320;y++) {
-        for(unsigned x=0;x<240;x++) u->row[x]=BG;
-        rect(y,0,27,240,28,CARD,0);
-        text(y,12,32,u->page==HOME?"Radio":u->page==APPS?"Your radio":u->page==TOOLS?"Tools":"Channel settings",&font_8x16,FG);
+        gradient(y,0,27,240,293,RGB(20,36,48),RGB(8,17,26),0);
+        gradient(y,0,27,240,28,RGB(32,54,66),RGB(18,33,44),0);
+        badge(y,12,33,14,14,ACCENT);
+        rect(y,16,37,2,6,RGB(9,39,40),0);
+        rect(y,18,37,4,2,RGB(9,39,40),0);
+        rect(y,18,39,3,1,RGB(9,39,40),0);
+        rect(y,18,41,4,2,RGB(9,39,40),0);
+        text(y,35,32,u->page==HOME?"ERRANT":u->page==APPS?"Your radio":u->page==TOOLS?"Tools":"Channel settings",&font_8x16,FG);
+        rect(y,0,54,240,1,BORDER,0);
         text(y,220,34,a?"B":"A",&font_6x12,ACCENT);
         if(u->page==HOME) {
-            box(y,10,64,220,94,u->focus==0);
-            text(y,20,71,a?"RECEIVER B / ACTIVE":"RECEIVER A / ACTIVE",&font_6x12,MUTED);
-            text(y,190,72,mode,&font_6x12,ACCENT);
-            text(y,20,92,u->frequency[a],&font_16x32,FG);
-            text(y,20,133,u->name[a][0]?u->name[a]:"No channel",&font_8x16,FG);
+            uint16_t tint=(u->record[a][8]&16u)?SKY:ACCENT;
+            panel(y,10,64,220,94,u->focus==0,
+                  (u->record[a][8]&16u)?RGB(30,67,88):RGB(31,78,72),RGB(20,39,51));
+            ring(y,203,119,22,1,mix(tint,RGB(20,39,51),218));
+            ring(y,203,119,15,1,mix(tint,RGB(20,39,51),222));
+            ring(y,203,119,8,1,mix(tint,RGB(20,39,51),226));
+            badge(y,20,73,22,22,tint);
+            text(y,27,76,a?"B":"A",&font_8x16,RGB(9,32,38));
+            text(y,51,78,"ACTIVE CHANNEL",&font_6x12,mix(tint,FG,150));
+            rect(y,187,74,33,18,mix(tint,RGB(13,31,40),205),5);
+            text(y,194,77,mode,&font_6x12,tint);
+            text(y,20,98,u->frequency[a],&font_16x32,FG);
+            text(y,185,112,"MHz",&font_6x12,MUTED);
+            text(y,20,136,u->name[a][0]?u->name[a]:"No channel",&font_8x16,FG);
+            line(y,211,140,216,145,tint);line(y,216,145,211,150,tint);
             box(y,10,169,220,48,u->focus==1);
-            text(y,20,180,b?"B":"A",&font_8x16,MUTED);
-            text(y,45,173,u->frequency[b],&font_8x16,MUTED);
-            text(y,45,192,u->name[b],&font_6x12,MUTED);
+            badge(y,20,179,22,25,RGB(92,134,160));
+            text(y,27,183,b?"B":"A",&font_8x16,FG);
+            text(y,49,172,u->frequency[b],&font_12x24,FG);
+            text(y,49,197,u->name[b],&font_6x12,MUTED);
+            text(y,192,184,(u->record[b][8]&16u)?"DMR":"FM",&font_6x12,SKY);
+            text(y,189,201,"STBY",&font_5x8,MUTED);
             box(y,10,230,148,29,u->focus==2);
-            text(y,18,238,u->zone,&font_6x12,FG);
+            ring(y,23,240,4,2,ACCENT);line(y,19,240,23,249,ACCENT);line(y,23,249,27,240,ACCENT);
+            text(y,36,238,u->zone,&font_6x12,FG);
             box(y,165,230,65,29,u->focus==3);
-            text(y,177,238,"Apps",&font_6x12,FG);
+            for(int i=0;i<4;i++) rect(y,173+(i%2)*5,240+(i/2)*5,3,3,ACCENT,0);
+            text(y,186,238,"Apps",&font_6x12,FG);
             text(y,12,275,u->notice==2?"Receiver busy / unavailable":u->notice==4?"No active channel":"P1: A    P2: B",
                  &font_6x12,u->notice?ACCENT:MUTED);
         } else if(u->page==APPS) {
             for(unsigned i=0;i<6;i++) {
                 int x=10+(int)(i%2)*114,top=64+(int)(i/2)*73;
-                box(y,x,top,106,66,u->focus==i);
-                icon(y,x+10,top+9,i,ACCENT);
-                text(y,x+10,top+40,app_names[i],&font_6x12,FG);
+                panel(y,x,top,106,66,u->focus==i,mix(RGB(31,50,66),app_colors[i],22),RGB(17,32,44));
+                badge(y,x+10,top+8,30,30,app_colors[i]);
+                icon(y,x+14,top+11,i,FG);
+                char shortcut[2]={(char)('1'+i),0};
+                text(y,x+83,top+10,shortcut,&font_6x12,MUTED);
+                text(y,x+10,top+(i==0?45:43),app_names[i],i==0?&font_6x12:&font_8x16,FG);
             }
             if(u->notice) text(y,10,283,"DMR channel required",&font_6x12,ACCENT);
         } else if(u->page==TOOLS) {
             for(unsigned i=0;i<4;i++) {
                 int top=64+(int)i*53;
                 box(y,10,top,220,46,u->focus==i);
-                text(y,20,top+7,tool_names[i],&font_8x16,FG);
-                text(y,20,top+27,"Stock application",&font_6x12,MUTED);
+                badge(y,18,top+8,28,28,app_colors[i+1]);
+                icon(y,21,top+10,i==0?1:i==1?0:i==2?3:2,FG);
+                text(y,56,top+6,tool_names[i],&font_8x16,FG);
+                text(y,56,top+26,"Stock application",&font_6x12,MUTED);
             }
         } else {
             const char *values[]={u->value[0],u->value[1],power[(u->record[a][8]>>1)&3u],mode,
@@ -344,12 +441,17 @@ void native_ui_paint(void)
             for(unsigned i=start;i<start+4 && i<8;i++) {
                 int top=63+(int)(i-start)*53;
                 box(y,10,top,220,48,u->focus==i);
-                text(y,18,top+5,field_names[i],&font_6x12,MUTED);
-                text(y,18,top+22,values[i],&font_8x16,FG);
+                if(u->focus==i) rect(y,15,top+10,3,28,ACCENT,1);
+                text(y,24,top+5,field_names[i],&font_6x12,MUTED);
+                text(y,24,top+22,values[i],&font_8x16,FG);
+                line(y,209,top+20,214,top+25,MUTED);line(y,214,top+25,209,top+30,MUTED);
             }
+            rect(y,235,63,2,208,RGB(36,56,69),1);
+            rect(y,235,63+(int)start*26,2,104,ACCENT,1);
             text(y,12,283,"OK opens stock editor",&font_6x12,MUTED);
         }
-        rect(y,0,300,240,20,CARD,0);
+        gradient(y,0,300,240,20,RGB(29,49,61),RGB(17,30,41),0);
+        rect(y,0,300,240,1,BORDER,0);
         text(y,10,303,u->page==HOME&&u->focus==0?"OK Edit channel":"OK Select",&font_6x12,ACCENT);
         text(y,195,303,"Back",&font_6x12,MUTED);
         WINDOW(0,(unsigned)y,239,(unsigned)y);

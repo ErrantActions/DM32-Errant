@@ -100,9 +100,14 @@ def verify(workdir: Path, build: Path, firmware: Path, fixture: Path, *, digital
                 settle()
 
             def snapshot(label: str) -> list[list[int]]:
-                data = raw.read_bytes()
-                if len(data) != 256 * 320 * 2:
-                    raise RuntimeError("Incomplete LCD frame.")
+                deadline = time.monotonic() + 5
+                while True:
+                    data = raw.read_bytes()
+                    if len(data) == 256 * 320 * 2:
+                        break
+                    if time.monotonic() >= deadline:
+                        raise RuntimeError(f"LCD dump remained incomplete: {len(data)} bytes.")
+                    time.sleep(.025)
                 rows = fb.to_panel(fb.split_rows(struct.unpack("<81920H", data), 256))
                 rgb = [[fb.rgb565_to_rgb888(pixel) for pixel in row] for row in rows]
                 image = fb.encode_png(fb.to_rgb_rows(rgb, 3))
@@ -112,8 +117,14 @@ def verify(workdir: Path, build: Path, firmware: Path, fixture: Path, *, digital
 
             settle()
             home = snapshot("home")
-            themed = sum(pixel in (0x08a3, 0x1146, 0x328b, 0x6759) for row in home[27:] for pixel in row)
-            assert themed > 50000, f"Native LCD not rendered: only {themed} themed pixels."
+            colored = sum(pixel != 0 for row in home[27:] for pixel in row)
+            assert colored > 68000, f"Native LCD not rendered: only {colored} colored pixels."
+            assert all(pixel != 0x07ff for row in home[27:] for pixel in row), "Legacy cyan mode badge overpainted native Home."
+            def brightness(pixel: int) -> int:
+                r,g,b = fb.rgb565_to_rgb888(pixel)
+                return (r*3+g*6+b)//10
+            assert brightness(home[69][175])-brightness(home[153][175]) >= 12, "Hero card lost its light-to-dark depth."
+            assert brightness(home[160][3])-brightness(home[160][20]) >= 8, "Raised card shadow is missing."
             channels = memory(0x3e354, 48), memory(0x3e218, 48)
             expected = b"TEST DMR A" if digital_first else b"TEST FM"
             assert all(record[32:32+len(expected)] == expected for record in channels), "Native boot lost the synthetic channels."
@@ -139,7 +150,9 @@ def verify(workdir: Path, build: Path, firmware: Path, fixture: Path, *, digital
             press("4")
             press("Ok")
             assert state()[5:7] == bytes((1, 0)), "Apps did not open at its first item."
-            snapshot("apps")
+            apps = snapshot("apps")
+            badge_colors = {apps[77+(i//2)*73][23+(i%2)*114] for i in range(6)}
+            assert len(badge_colors) == 6, "App badges lost their distinct color identities."
             press("Down")
             assert state()[6] == 2, "App Down did not move a grid row."
             press("Ok")
