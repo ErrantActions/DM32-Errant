@@ -1,0 +1,60 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Errant RF / Modern radio prototype</title>
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <header class="workspace-header">
+    <a class="wordmark" href="./"><span class="brand-dot"></span> ERRANT<span>RF</span></a>
+    <span class="prototype-badge">INTERACTIVE PROTOTYPE / NOT FIRMWARE</span>
+    <a class="stock-link" href="http://127.0.0.1:8765/references/" target="_blank" rel="noopener">Stock reference atlas</a>
+  </header>
+  <main class="workspace">
+    <section class="intro">
+      <span class="section-label">DESIGN EXPLORATION / 01</span>
+      <h1>Less hunting.<br>More radio.</h1>
+      <p>A calmer interface built around the channel you're using, not a wall of settings.</p>
+      <div class="principle"><span>01</span><div><h2>Readable at a glance</h2><p>One active receiver. Clear frequencies. Consistent contrast.</p></div></div>
+      <div class="principle"><span>02</span><div><h2>Every key has a purpose</h2><p>Back always navigates. Deleting text stays inside the editor.</p></div></div>
+      <div class="principle"><span>03</span><div><h2>Nothing gets lost</h2><p>Draft protection, remembered menu position, and a place for every mapped feature.</p></div></div>
+      <p class="small-note">Original vector icons. Native 240 &times; 320 layout, enlarged for review. All channels and messages are synthetic.</p>
+    </section>
+    <section class="device-column" aria-label="Radio prototype">
+      <div class="device">
+        <div class="device-top"><span>DM-32UV</span><div class="speaker"><i></i><i></i><i></i><i></i></div><span class="device-mark">ERRANT / 01</span></div>
+        <div class="screen-window"><div class="lcd" id="lcd" aria-label="240 by 320 radio display">
+          <div id="status-strip"></div>
+          <header id="screen-heading"></header>
+          <div id="screen-content" tabindex="-1"></div>
+          <footer id="softkeys"></footer>
+          <div id="overlay"></div>
+          <div id="toast" role="status" aria-live="polite"></div>
+        </div></div>
+        <div class="hardware-keys" aria-label="Hardware keypad">
+          <button data-hardware="back" aria-label="Hardware Back"><svg class="icon"><use href="assets/icons.svg#back"></use></svg><span>BACK</span></button>
+          <div class="direction-pad"><button data-hardware="up" aria-label="Hardware Up"><svg class="icon"><use href="assets/icons.svg#up"></use></svg></button><button data-hardware="ok" class="ok-key" aria-label="Hardware OK">OK</button><button data-hardware="down" aria-label="Hardware Down"><svg class="icon"><use href="assets/icons.svg#down"></use></svg></button></div>
+          <button data-hardware="apps" aria-label="Hardware Apps"><svg class="icon"><use href="assets/icons.svg#radio"></use></svg><span>APPS</span></button>
+        </div>
+        <div class="device-bottom"><span></span><strong>ERRANT RF</strong><span></span></div>
+      </div>
+      <p class="keyboard-hint"><kbd>Enter</kbd> select <kbd>Esc</kbd> back <kbd>&uarr;</kbd><kbd>&darr;</kbd> navigate <kbd>M</kbd> apps <kbd>A</kbd> receiver</p>
+    </section>
+    <aside class="review-panel">
+      <span class="section-label">PROTOTYPE CONTROLS</span>
+      <h2>Take it for a spin.</h2>
+      <div class="scenario-controls" aria-label="Demo scenarios"><button data-scenario="quiet" class="active">Quiet</button><button data-scenario="receive">Receiving</button><button data-scenario="scan">Scanning</button></div>
+      <dl id="inspector"></dl>
+      <div class="review-card"><h3>Try these workflows</h3><ol><li>Select a channel or switch receivers.</li><li>Open Contacts and compose a message.</li><li>Back out without losing your draft.</li><li>Try Display settings and reduced motion.</li></ol></div>
+      <div class="review-card subdued"><h3>What this is (and isn't)</h3><p>The primary workflows work in memory. The stock feature library preserves all 168 mapped routes, with unimplemented controls clearly marked.</p><p>No QEMU controls, firmware writes, RF, or external services are used.</p></div>
+      <label class="motion-control"><input id="motion-toggle" type="checkbox" checked> Animate transitions</label>
+      <button class="reset-button" id="reset-prototype">Reset prototype data</button>
+      <p id="load-status" class="small-note" role="status">Loading the mapped feature library...</p>
+    </aside>
+  </main>
+</body>
+</html>

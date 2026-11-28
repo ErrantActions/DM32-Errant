@@ -11,9 +11,36 @@ Stock-based feature patches for the Baofeng DM-32UV. The patch-development tools
 - `upstream/tests/`: the original tooling tests.
 - `upstream/data/`: allocation and occupied-region safety registries, without firmware.
 - Future feature patches belong outside `upstream/`, in this project's `patches/` directory.
+- `prototype/`: the separate modern-radio GUI exploration; not firmware and not connected to QEMU.
 
 In our local multi-repository workspace, the preserved Mayhem checkout is in `../mayhem-reference/`, and the
 original stock update files remain in `../Stock-Firmware/`. Neither is part of this repository.
+
+## Modern GUI prototype
+
+```powershell
+node tools\build-prototype-catalog.mjs
+.\tools\run-prototype.ps1
+```
+
+Open <http://127.0.0.1:8766>. The radio display is authored at 240x320, enlarged for review, with original SVG
+icons and short transitions. System reduced-motion preferences are respected, and animations can also be
+disabled in the review panel or Display settings.
+
+Channels/receiver selection, zone filtering, contact details, message composition, draft protection, draft
+editing, and simulated outbox sends work in browser memory. Back navigates; Backspace deletes text. Unsaved
+messages offer Keep editing, Save draft, or Discard edits. Nothing is persisted across a page reload.
+
+Enter selects, Escape goes back, arrows navigate, M opens apps, and A switches the active receiver on Home.
+The physical-looking keypad and on-screen controls are both clickable.
+
+The stock feature library is generated from the observed UI map and retains all 168 mapped routes. Controls
+not implemented in this first prototype are explicitly labeled **reference-only**, not successful simulations.
+The scan and receiving scenarios are visual previews; no RF, real message delivery, location request, QEMU
+control, firmware write, or external service is used. Stock continues separately on port 8765.
+
+Run the workflow tests with `npm test --prefix prototype`. No package installation is required.
+This is the design-review phase. Actual firmware patches follow review and C-SKY/QEMU verification.
 
 ## Upstream provenance and licensing
 

@@ -1,0 +1,372 @@
+{
+  "firmware": "DM32.01.L01.048",
+  "count": 168,
+  "groups": [
+    {
+      "id": "alias",
+      "mode": "dmr",
+      "items": [
+        "Alias Tx Set",
+        "Alias Rx Display"
+      ]
+    },
+    {
+      "id": "alias-tx",
+      "mode": "dmr",
+      "items": [
+        "Tx With Alias",
+        "Tx Alias Form"
+      ]
+    },
+    {
+      "id": "aprs",
+      "mode": "dmr",
+      "items": [
+        "APRS On/Off",
+        "Upload ID",
+        "Upload Type",
+        "Report Channel",
+        "Intervals Set",
+        "APRS Info",
+        "Upload Beacon",
+        "Delete All"
+      ]
+    },
+    {
+      "id": "auto-roam",
+      "mode": "dmr",
+      "items": [
+        "On/Off",
+        "Fixed Time Set"
+      ]
+    },
+    {
+      "id": "calllog",
+      "mode": "dmr",
+      "items": [
+        "Missed",
+        "Answered",
+        "Sent",
+        "Delete"
+      ]
+    },
+    {
+      "id": "channel",
+      "mode": "dmr",
+      "items": [
+        "Rx Frequency",
+        "Tx Frequency",
+        "TX Power",
+        "Tx Contact",
+        "Color Code",
+        "Time Slot",
+        "DMR ID",
+        "Channel Type",
+        "Double Slot",
+        "Channel Name",
+        "Rx Group List",
+        "New Chan",
+        "Digit Encrypt",
+        "APRS Receive"
+      ]
+    },
+    {
+      "id": "contact-detail",
+      "mode": "dmr",
+      "items": [
+        "TEST GROUP A",
+        "TEST GROUP B",
+        "TEST PRIVATE"
+      ]
+    },
+    {
+      "id": "delete-calls",
+      "mode": "dmr",
+      "items": [
+        "Missed",
+        "Answered",
+        "Sent"
+      ]
+    },
+    {
+      "id": "device",
+      "mode": "dmr",
+      "items": [
+        "Device Info",
+        "VerSions"
+      ]
+    },
+    {
+      "id": "display",
+      "mode": "dmr",
+      "items": [
+        "Back Light",
+        "Light Time",
+        "Start Display",
+        "CallSign Color",
+        "CHG Font Color",
+        "CH Color A",
+        "CH Color B",
+        "Zone Color A",
+        "Zone Color B",
+        "CH Mode Display",
+        "Dual Watch",
+        "Language",
+        "Display DIR",
+        "LED Indicator",
+        "Menu Exit Time",
+        "Time Set"
+      ]
+    },
+    {
+      "id": "draftbox",
+      "mode": "dmr",
+      "items": [
+        "DraftBox List",
+        "Delete All"
+      ]
+    },
+    {
+      "id": "encrypt",
+      "mode": "dmr",
+      "items": [
+        "Encrypt Switch",
+        "Encrypt List"
+      ]
+    },
+    {
+      "id": "fm-channel",
+      "mode": "fm",
+      "items": [
+        "Rx Frequency",
+        "Tx Frequency",
+        "TX Power",
+        "CTC/DCS",
+        "Channel Type",
+        "Channel Name",
+        "New Chan",
+        "Bandwidth",
+        "Optional Signal",
+        "PTT ID",
+        "Rx Squelch Mode"
+      ]
+    },
+    {
+      "id": "gnss",
+      "mode": "dmr",
+      "items": [
+        "GNSS On/Off",
+        "GNSS Info",
+        "Time Zone",
+        "Disp Format",
+        "GNSS Mode"
+      ]
+    },
+    {
+      "id": "group-actions",
+      "mode": "dmr",
+      "items": [
+        "View Contact",
+        "SendMsg"
+      ]
+    },
+    {
+      "id": "inbox",
+      "mode": "dmr",
+      "items": [
+        "InBox List",
+        "Delete All"
+      ]
+    },
+    {
+      "id": "key-lock",
+      "mode": "dmr",
+      "items": [
+        "Switch",
+        "Delay Time"
+      ]
+    },
+    {
+      "id": "keys",
+      "mode": "dmr",
+      "items": [
+        "Key Lock",
+        "Press SK1 Short",
+        "Press SK1 Long",
+        "Press SK2 Short",
+        "Press SK2 Long",
+        "Press P1 Short",
+        "Press P1 Long",
+        "Press P2 Short",
+        "Press P2 Long",
+        "Long Press Time"
+      ]
+    },
+    {
+      "id": "new-channel",
+      "mode": "dmr",
+      "items": [
+        "Analog",
+        "Digital",
+        "A+D TX A",
+        "D+A TX D",
+        "AM"
+      ]
+    },
+    {
+      "id": "other",
+      "mode": "dmr",
+      "items": [
+        "Auto PowerOff",
+        "TX Timer",
+        "TOT Predict",
+        "VOX",
+        "VOX Delay",
+        "Talk Around",
+        "Ana MIC Gain",
+        "Digi MIC Gain",
+        "Freq Step",
+        "PowerSave",
+        "FM Radio",
+        "FM Radio Moni",
+        "Weather Alarm",
+        "TBST Sel",
+        "Tail",
+        "SMS Format",
+        "PCall Match",
+        "GCall Match"
+      ]
+    },
+    {
+      "id": "outbox",
+      "mode": "dmr",
+      "items": [
+        "OutBox List",
+        "Delete All"
+      ]
+    },
+    {
+      "id": "private-actions",
+      "mode": "dmr",
+      "items": [
+        "View Contact",
+        "Edit Contact",
+        "Delete",
+        "SendMsg",
+        "Application"
+      ]
+    },
+    {
+      "id": "roaming",
+      "mode": "dmr",
+      "items": [
+        "One time Roam",
+        "Roaming Zone",
+        "Auto Roaming"
+      ]
+    },
+    {
+      "id": "scan",
+      "mode": "dmr",
+      "items": [
+        "Scan Switch",
+        "Scan List"
+      ]
+    },
+    {
+      "id": "sms",
+      "mode": "dmr",
+      "items": [
+        "InBox",
+        "New Msg",
+        "OutBox",
+        "Quick Text",
+        "DraftBox"
+      ]
+    },
+    {
+      "id": "talk",
+      "mode": "dmr",
+      "items": [
+        "Contact List",
+        "New Contact",
+        "Manual Dial",
+        "CSV Contacts",
+        "Talker Alias"
+      ]
+    },
+    {
+      "id": "time",
+      "mode": "dmr",
+      "items": [
+        "Time",
+        "Date",
+        "Time Display",
+        "Display Format"
+      ]
+    },
+    {
+      "id": "tone-types",
+      "mode": "fm",
+      "items": [
+        "None",
+        "CTCSS",
+        "DCS_N",
+        "DCS_I"
+      ]
+    },
+    {
+      "id": "tones",
+      "mode": "fm",
+      "items": [
+        "Tx CTC/DCS",
+        "Rx CTC/DCS",
+        "RxTx CTC/DCS"
+      ]
+    },
+    {
+      "id": "voice",
+      "mode": "dmr",
+      "items": [
+        "Radio Silent",
+        "Battery Low",
+        "Key Tone",
+        "SMS Prompt",
+        "Group Call",
+        "Private Call",
+        "Call End",
+        "Talk Permit",
+        "StartUp Sound",
+        "Voice Prompt",
+        "Ana Roger"
+      ]
+    },
+    {
+      "id": "vox",
+      "mode": "dmr",
+      "items": [
+        "VOX SW",
+        "Gain Level"
+      ]
+    },
+    {
+      "id": "zone-actions",
+      "mode": "dmr",
+      "items": [
+        "Select",
+        "Channel List",
+        "Add Channel",
+        "Edit Name"
+      ]
+    },
+    {
+      "id": "zone-detail",
+      "mode": "dmr",
+      "items": [
+        "TEST ALL",
+        "TEST DIGITAL",
+        "Add Zone"
+      ]
+    }
+  ]
+}
