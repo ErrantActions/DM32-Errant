@@ -55,9 +55,115 @@ Read `upstream/docs/menu-system.md`, `upstream/docs/keypad-input.md`,
 Use the existing out-of-tree patch workflow described in `upstream/tools/README.md`; do not modify the imported
 snapshot just to add a feature.
 
-Stock emulation is currently blocked on an authorized full program-flash backup and exact firmware-build
-compatibility. The supplied BFUV32-V2 update files are not complete emulator images. The upstream's verified
-build is DM32.00.01.048; L01.048 compatibility has not been established.
+## Run the stock UI locally
+
+The supplied L01.048 updater **does contain its application's initialized RAM image**. Unlike the upstream's
+DM32.00.01.048 flash-dump layout, its 256-byte BFUV32-V2 header must be removed and its payload loaded at
+`0x0300c000`. `tools/stock_image.py` checks the boot signature, literal-pool layout, and RAM-source bounds before
+constructing an emulator image. It does not invent missing runtime bytes.
+
+On this Windows workspace, using the existing WSL distro:
+
+```powershell
+.\tools\build-stock-qemu.ps1
+.\tools\run-stock.ps1
+```
+
+Open <http://localhost:8765>. The live LCD and keypad drive the real stock application through QEMU's GPIO key
+sequencer, not a recreated UI. Use Menu, Up/Down, OK, Back, and the numeric keys. Enter maps to OK, Escape to Back,
+and M to Menu. Wait for a key to finish before pressing the next one. Save PNG downloads directly from the panel.
+Stop the launch terminal with Ctrl+C.
+For an agent-started background instance, stop it with
+`Invoke-RestMethod http://127.0.0.1:8765/shutdown -Method Post` before launching another instance.
+
+`run-stock.ps1 -Firmware <path>` accepts another copy of the supported updater, including the supplied GPS fix,
+only if its boot layout and patch-site bytes pass validation. The scripts accept `-WslDistro` and `-EmulatorRoot`
+for a different installation. Generated firmware, guest logs, and framebuffer output stay under ignored `local/`.
+
+The build pins the user-selected DM32 board commit `6c1cbe1e497a2ce3fc5e1de5f9af5c4a17df4626`, QEMU
+`022aa313628fd74154d21de13d7bd66db46c044e`, and C-SKY overlay `74ec08fbc9f894fc43e766cdafc0d3483dbe54e5`.
+WSL needs a C/C++ build environment, Python 3, Ninja, GLib/Pixman/libfdt development headers, Flex, and Bison.
+These dependencies are installed locally; the build script does not change system packages.
+
+The emulator starts the application directly, **not the vendor bootloader**. Its generated image has an opt-in,
+byte-checked bypass of the unavailable ALPU chip at IRAM `0x16c46`, and a synthetic hardware-binding record matching
+the upstream model. The originals are not modified. **Never flash generated images or stage these boot adapters
+for a radio.** This environment tests UI/application behaviour, not real RF, audio, authentication, or bootloader
+behaviour. Without a codeplug, the standby screen correctly shows `Null Ch.`.
+
+Run the new image/control tests under WSL (the QMP controller uses Unix sockets):
+
+```powershell
+wsl -d K2DebianKernelBuilder --cd C:\Code\ErrantRF\base -- python3 -B -m unittest discover -s tests -v
+```
+
+## Synthetic test codeplug and UI captures
+
+The generator uses the preserved RadioFoundry stock-format/frequency helpers and the documented contact-index
+block. It produces three test channels (FM, DMR slot 1, DMR slot 2), three contacts (two group, one private),
+one RX group list, two zones, and a synthetic radio ID. It includes no factory calibration or personal data.
+Unknown record fields use the test fixture's zero fill; this is not a factory backup or a physical-radio profile.
+
+```powershell
+node --test tests\stock_fixture.test.mjs
+node tools\stock_fixture.mjs local\fixtures\my-ui-test.bin
+.\tools\run-stock.ps1 -DataFlash .\local\fixtures\my-ui-test.bin
+```
+
+The generator refuses to overwrite an existing file. Data-chip inputs are read-only: guest edits affect only
+the emulated chip in memory, and no write-back file is enabled. Without `-DataFlash`, the original blank-radio
+behaviour is preserved. The currently running local instance uses `local/fixtures/synthetic-datachip-v2.bin`.
+
+Capture a reproducible keypad walk from standby:
+
+```powershell
+.\tools\capture-stock.ps1 -Keys @('Down', 'Menu', 'Ok', 'Ok')
+```
+
+The helper waits for key completion and a stable PNG, validates the 720x960 output shape, and saves action-named
+images plus a JSON capture log under ignored `local/ui-references/`. Do not press browser keys during a scripted
+capture. Image names record actions, not assumed screen identities; inspect the final screen before adding it
+to [the UI map](docs/UI-MAP.md).
+
+The interactive bridge now uses 20 held scan reads and 10 released reads per click, rather than the upstream
+batch scripts' long settling gaps. These are firmware scan reads, not milliseconds. Menu, Up/Down, OK, and Back
+were verified with this pacing, including DMR channel selection, the populated Contacts list, and the Zone list.
+
+## Reference atlas and repeatable mapping
+
+Open <http://127.0.0.1:8765/references/> for the local stock screenshot atlas. This is a reference gallery, not
+the redesigned UI. Screenshots remain local and untracked; [UI-MAP.md](docs/UI-MAP.md) and
+`docs/ui-routes.json` record observed labels, routes, widget types, and coverage boundaries.
+
+`tools/map_stock.py` walks menu groups described by a JSON plan. Each group supplies an `id`, `mode` (`fm` or
+`dmr`), an `enter` key sequence from standby, a reference PNG of its initial menu, and the ordered `items`.
+The tool checks the menu screenshot before visiting children, captures each child, and checks Back's result.
+If Back deletes text or exits to a different screen, it records that result and performs a cold reset before
+resuming. It does not treat a non-transition as a verified Back route. Mapping runs require exclusive control
+of the emulator keypad.
+
+The browser's **Cold reset** button restarts QEMU and reloads the immutable data-chip input, discarding guest
+edits. It is not merely a CPU reset. No reset writes to a physical radio or to the input fixture.
+
+To export accepted mapping runs into route metadata and a local gallery:
+
+```powershell
+python tools\export_ui_map.py <run-directory> ... --firmware <updater.bin> --fixture <datachip.bin> --metadata docs\ui-routes.json --gallery local\ui-references\index.html
+```
+
+`tools/ui_sheet.py <capture-directory> --out <sheet.png>` builds labeled contact sheets (requires Pillow).
+The atlas also links the full-resolution PNGs. Opening a choice/editor does not certify the hardware effect
+of changing its value; RF, live GNSS fixes, received calls, and USB/bootloader operations need separate tests.
+
+The exported metadata also contains the reusable group-walk plan:
+
+```powershell
+python tools\map_stock.py docs\ui-routes.json --out local\ui-references\new-regression-run
+```
+
+This uses the local golden parent-menu PNGs. A source-only clone must first capture its own references using
+authorized firmware and synthetic data; the repository intentionally does not ship those vendor-rendered images.
+Parent-layout changes must be reviewed before updating the golden references for the redesigned UI.
 
 Nothing in this project should automatically flash a radio. Verify expected bytes and memory claims before
 every patch write. Never overwrite the per-unit sector at `0x0300b000`, and never stage emulator-only boot

@@ -1,5 +1,13 @@
 # Third-party notices
 
+## RadioFoundry stock-codeplug helpers (MIT)
+
+`tools/vendor/radiofoundry/{fields,image,records,stock_baofeng}.js` are unchanged copies from the preserved
+DM32Mayhem/RadioFoundry checkout at commit `ddb5e29075e9ee9b21d3d82caa109a27dfdf18ba`
+(`firmware/site/static/js/codeplug/`). Copyright (c) 2026 The RadioFoundry Authors.
+Their MIT license is reproduced in `tools/vendor/radiofoundry/LICENSE`.
+Source: <https://github.com/SarahRoseLives/DM32Mayhem/tree/ddb5e29075e9ee9b21d3d82caa109a27dfdf18ba/firmware/site/static/js/codeplug>.
+
 Material in this repository that follows a third-party work released under its own license. It is
 not covered by this repository's `LICENSE.md`; its own terms, reproduced below, apply.
 

@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DM32-Errant Stock UI</title>
+<style>
+body { background:#111820; color:#e7edf4; font:16px system-ui; margin:24px; }
+main { display:flex; gap:28px; flex-wrap:wrap; align-items:flex-start; }
+img { width:360px; height:480px; image-rendering:pixelated; border:8px solid #35404b; }
+.keys { display:grid; grid-template-columns:repeat(3,84px); gap:10px; }
+button { background:#35404b; border:1px solid #607080; border-radius:8px; color:white; padding:16px 8px; font:inherit; cursor:pointer; }
+button:hover { background:#526577; }
+a { color:#83caff; }
+#message { min-height:3em; max-width:350px; }
+</style>
+<h1>DM32-Errant: stock UI</h1>
+<p>Real L01.048 firmware running in QEMU. Emulator-only boot adapters; no physical RF.</p>
+<main>
+<img id="screen" alt="Emulated radio LCD">
+<section>
+<div class="keys">
+<button data-key="Menu">Menu</button><button data-key="Up">Up</button><button data-key="Back">Back</button>
+<button data-key="P1">P1</button><button data-key="Ok">OK</button><button data-key="P2">P2</button>
+<button data-key="1">1</button><button data-key="2">2</button><button data-key="3">3</button>
+<button data-key="4">4</button><button data-key="5">5</button><button data-key="6">6</button>
+<button data-key="7">7</button><button data-key="8">8</button><button data-key="9">9</button>
+<button data-key="*">*</button><button data-key="0">0</button><button data-key="#">#</button>
+<span></span><button data-key="Down">Down</button><span></span>
+</div>
+<p id="message" role="status">Waiting for the LCD...</p>
+<p><a href="/screen.png" download="stock-ui.png">Save current LCD as PNG</a></p>
+<p><a href="/references/">Open the stock UI reference atlas</a></p>
+<button id="reset">Cold reset (discard guest edits)</button>
+<p>Keyboard: Enter = OK, Escape = Back,<br>arrows = Up/Down, M = Menu, digits = keypad.</p>
+</section>
+</main>
+<script>
+const screen = document.querySelector("#screen");
+const message = document.querySelector("#message");
+let busy = false;
+async function press(key) {
+  if (busy) { message.textContent = "Wait for the previous key."; return; }
+  busy = true;
+  try {
+    const response = await fetch("/key", {
+      method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({key})
+    });
+    if (!response.ok) throw new Error(await response.text());
+    message.textContent = `Sent ${key}`;
+  } catch (error) { busy = false; message.textContent = `Key failed: ${error.message}`; }
+}
+document.querySelectorAll("[data-key]").forEach(button => button.addEventListener("click", () => press(button.dataset.key)));
+document.querySelector("#reset").addEventListener("click", async () => {
+  if (!confirm("Restart the emulator from its original test fixture? Unsaved guest edits will be discarded.")) return;
+  try {
+    const response = await fetch("/reset", {method:"POST"});
+    if (!response.ok) throw new Error(await response.text());
+    message.textContent = "Cold reset complete; waiting for stock boot.";
+  } catch (error) { message.textContent = `Reset failed: ${error.message}`; }
+});
+document.addEventListener("keydown", event => {
+  if (event.repeat) return;
+  const keys = {Enter:"Ok",Escape:"Back",ArrowUp:"Up",ArrowDown:"Down",m:"Menu",M:"Menu"};
+  const key = keys[event.key] ?? (/^[0-9*#]$/.test(event.key) ? event.key : null);
+  if (key) { event.preventDefault(); press(key); }
+});
+screen.onload = () => { if (message.textContent === "Waiting for the LCD...") message.textContent = "LCD ready."; };
+screen.onerror = () => { message.textContent = "LCD unavailable; check the emulator terminal and guest log."; };
+setInterval(async () => {
+  screen.src = `/screen.png?t=${Date.now()}`;
+  try {
+    const response = await fetch("/status");
+    if (!response.ok) throw new Error(await response.text());
+    const status = await response.json();
+    busy = status.pending_key_reads > 0;
+    document.querySelectorAll("[data-key]").forEach(button => { button.disabled = busy; });
+    if (!status.running) message.textContent = `Guest is ${status.status}.`;
+  } catch (error) { message.textContent = `Emulator status failed: ${error.message}`; }
+}, 750);
+screen.src = "/screen.png";
+</script>
+</html>
