@@ -8,7 +8,9 @@
     {"start":"0x03012f84","end_exclusive":"0x03012f88","justification":"Redraw consumed native navigation only after stock keypad semaphore release."},
     {"start":"0x0303a460","end_exclusive":"0x0303a464","justification":"Append native frontend after full AND partial stock Home refresh; preserve stock epilogue."},
     {"start":"0x0302f552","end_exclusive":"0x0302f556","justification":"Preserve the saved caller frame; suppress only the legacy receiver-mode bitmap on native Home and forward unchanged in stock screens."},
-    {"start":"0x0301aad0","end_exclusive":"0x0301aad4","justification":"Keep RTC reading and cache updates; gate only stock date/time formatting and drawing while native screens own the body."}
+    {"start":"0x0301aad0","end_exclusive":"0x0301aad4","justification":"Keep RTC reading and cache updates; gate only stock date/time formatting and drawing while native screens own the body."},
+    {"start":"0x0303b5da","end_exclusive":"0x0303b5de","justification":"Finish the native TX Power skin after the stock full-screen renderer, preserving its return registers and frame."},
+    {"start":"0x0303f5a6","end_exclusive":"0x0303f5aa","justification":"Finish the native power skin after stock input paths and any stock semaphore release; leave save/cancel navigation unchanged."}
   ],
   "blobs": [
     {
@@ -26,7 +28,9 @@
     {"name":"key_complete","addr":"0x03012f84","expect":"ffe3dcca","branch":{"kind":"bsr","target":"@ui:native_ui_key_complete"}},
     {"name":"home_tail","addr":"0x0303a460","expect":"0d149114","branch":{"kind":"bsr","target":"@ui:native_ui_home_tail"}},
     {"name":"mode_badge","addr":"0x0302f552","expect":"22140074","branch":{"kind":"bsr","target":"@ui:native_ui_mode_badge_tail"}},
-    {"name":"clock_body_gate","addr":"0x0301aad0","expect":"00e41020","branch":{"kind":"bsr","target":"@ui:native_ui_clock_gate"}}
+    {"name":"clock_body_gate","addr":"0x0301aad0","expect":"00e41020","branch":{"kind":"bsr","target":"@ui:native_ui_clock_gate"}},
+    {"name":"ui_draw_tail","addr":"0x0303b5da","expect":"09149214","branch":{"kind":"bsr","target":"@ui:native_ui_draw_tail"}},
+    {"name":"ui_event_tail","addr":"0x0303f5a6","expect":"02149314","branch":{"kind":"bsr","target":"@ui:native_ui_event_tail"}}
   ],
   "asserts": [
     {"name":"snapshot_entry","addr":"0x030305e8","expect":"d5143f14436d8475"},

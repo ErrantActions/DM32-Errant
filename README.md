@@ -145,7 +145,18 @@ The physical-style review controls have one Menu/OK and one Home/Back button, ar
 the LCD itself is not clickable. The stock viewer on 8765 is unchanged.
 Stop the launch terminal with Ctrl+C, or POST to `/shutdown` on 8768. `-Port` can select another unused port.
 
-The current settings fields and applications **bridge into stock editors and menus**. Stock save/cancel
+**FM TX Power** now uses a native choice screen with the stock controller underneath: the current setting and
+cursor are distinct, P1/P2 or Up/Down navigates, OK applies real High/Low/Mid power, and Back cancels.
+DMR TX Power is explicitly left stock until its entry path is verified.
+The original stock save/cancel navigation is retained; Back through its parent menus returns to the native
+channel-settings selector. This does not simulate radio writes.
+The active card reads the stock selected-channel working record, so applied runtime settings are not
+hidden by stale A/B snapshot caches. This is not a claim of persistence across a cold reset.
+Known pre-existing limitation: the legacy-editor navigation macro can fail after returning through other
+stock editors. This also reproduces on the previous live image; cold reset restores entry. Power value
+checks use isolated cold boots rather than claiming that legacy re-entry is fixed by this graphics change.
+
+The remaining settings fields and applications **bridge into stock editors and menus**. Stock save/cancel
 rules apply there; Back through those menus returns to the native selector. This does not implement the
 prototype's protected drafts, custom multi-tap editor or held-Home behavior yet. Apps -> Channel setup opens
 the existing channel-settings menu, not a new channel browser. Contacts, Messages and Tools require DMR;
@@ -155,7 +166,8 @@ or unported.
 
 The isolated verifier checks visible LCD focus, no channel tuning from Home arrows, real receiver selection,
 the app grid (including Messages availability), preserved Home focus, direct settings and a real
-frequency-editor round trip in FM and DMR. A local DMR-first variant swaps two synthetic channel records
+frequency-editor round trip in FM and DMR. TX Power checks cover all three real values, cancellation,
+and the retained stock navigation back to native settings. A local DMR-first variant swaps two synthetic channel records
 and their routing entries and adjusts digital-zone membership; it does not alter the original fixture.
 The verifier checks LCD/keypad mux ownership and
 the unchanged synthetic data-chip input. Screenshots and hash-bound results stay in

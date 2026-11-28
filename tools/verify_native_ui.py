@@ -222,6 +222,109 @@ def verify(workdir: Path, build: Path, firmware: Path, fixture: Path, *, digital
             press("Back")
             assert state()[5] == 0, "Channel Back did not restore native Home."
             print("PASS: direct channel settings, real stock editor and native return", flush=True)
+
+            receiver = memory(0x3e9dd,1)[0] >> 7
+            addresses = (0x3e354,0x3e218)
+            power_opens = 0
+
+            def reset_guest() -> None:
+                nonlocal process,control,qmp
+                command = process.args
+                control.close()
+                process.terminate()
+                try:
+                    process.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    process.kill()
+                    process.wait()
+                qmp_path.unlink(missing_ok=True)
+                raw.unlink(missing_ok=True)
+                process = subprocess.Popen(command,env=env,stdout=log,stderr=log)
+                control = connect_guest(process,qmp_path)
+                qmp = control
+                settle()
+
+            def wait_power_page(page: int) -> None:
+                deadline = time.monotonic() + 25
+                while state()[5] != page:
+                    if time.monotonic() >= deadline:
+                        current = state()
+                        value = (memory(addresses[receiver]+8,1)[0] >> 1) & 3
+                        raise TimeoutError(f"Power open {power_opens} did not reach page {page}; stock mode {memory(0x320af,1).hex()}, page {current[5]}, focus {current[6]}, stored power {value}.")
+                    time.sleep(.1)
+                settle()
+
+            def open_power() -> None:
+                nonlocal power_opens
+                for attempt in range(3):
+                    power_opens += 1
+                    if state()[5] == 0:
+                        press("Ok")
+                    press("3")
+                    press("Ok")
+                    try:
+                        wait_power_page(4)
+                        break
+                    except TimeoutError:
+                        if attempt==2 or memory(0x320af,1)!=b"\0" or state()[5]!=2:
+                            raise
+                        print("Known baseline editor-entry failure; cold-resetting the isolated fixture before retry.",flush=True)
+                        reset_guest()
+                opened = state()
+                assert opened[5] == 4, f"Power open {power_opens}: mode {memory(0x320af,1).hex()}, page {opened[5]}, focus {opened[6]}, notice {opened[45]}."
+                rows = snapshot("native-power")
+                assert sum(pixel != 0 for row in rows for pixel in row) > 75000, "Native power skin did not replace the whole stock screen."
+
+            def focus_power(index: int) -> None:
+                for _ in range(3):
+                    if state()[6] == index:
+                        break
+                    press("P2")
+                assert state()[5:7] == bytes((4,index)), "Power P2 did not navigate the real stock choice."
+
+            def power_done() -> None:
+                deadline = time.monotonic() + 25
+                while memory(0x320af,1)[0] in (28,29,30):
+                    if time.monotonic() >= deadline:
+                        raise TimeoutError("Stock power controller did not complete Apply/Cancel.")
+                    time.sleep(.1)
+                settle()
+
+            def leave_stock_menu() -> None:
+                for _ in range(20):
+                    if memory(0x320af,1) == b"\0":
+                        break
+                    press("Back")
+                assert memory(0x320af,1) == b"\0", "Stock power menus did not return."
+                wait_power_page(2)
+
+            if not digital_first:
+                reset_guest()
+                before_power = (memory(0x3e1d8+8,1)[0] >> 1) & 3
+                open_power()
+                first_focus = state()[6]
+                press("P1")
+                assert state()[6] == (first_focus+2)%3, "Power P1 did not move to the previous choice."
+                press("P2")
+                assert state()[6] == first_focus, "Power P2 did not restore the next choice."
+                focus_power(0)
+                press("Back")
+                power_done()
+                assert ((memory(0x3e1d8+8,1)[0] >> 1) & 3) == before_power, "Power Cancel changed the real setting."
+                leave_stock_menu()
+                for index, value in ((0,2),(1,0),(2,1)):
+                    reset_guest()
+                    open_power()
+                    focus_power(index)
+                    press("Ok")
+                    power_done()
+                    actual = (memory(0x3e1d8+8,1)[0] >> 1) & 3
+                    assert actual == value, f"Power choice {index} applied {actual}, expected {value}."
+                    snapshot(f"power-saved-{value}")
+                    leave_stock_menu()
+                print("PASS: native FM TX Power, real High/Low/Mid apply, Cancel and unchanged stock navigation", flush=True)
+            else:
+                print("DMR TX Power retains the stock renderer; native replacement is explicitly FM-only.",flush=True)
         finally:
             if qmp is not None:
                 qmp.close()
@@ -257,6 +360,7 @@ def main() -> None:
                    digital_first=digital_first)
         root_result.write_text(json.dumps({
             "passed": True, "modes": ["fm", "dmr"],
+            "native_power_modes": ["fm"],
             "image_sha256": hashlib.sha256((args.build / IMAGE).read_bytes()).hexdigest(),
         }, indent=2) + "\n", encoding="utf-8")
     except (OSError, ValueError, RuntimeError, AssertionError) as error:

@@ -26,7 +26,7 @@
 #define SEM ((void *)0x00039344)
 #define MAGIC 0x45525531u
 
-enum { HOME, APPS, CHANNEL_SETTINGS, TOOLS };
+enum { HOME, APPS, CHANNEL_SETTINGS, TOOLS, POWER_EDITOR };
 enum { NONE=0, UP=2, OK=3, DOWN=5, BACK=6, P1=9, P2=12 };
 typedef struct {
     uint32_t magic;
@@ -255,9 +255,16 @@ static void launch(unsigned category,unsigned field)
 }
 
 extern void native_ui_legacy_mode_badge(unsigned receiver,unsigned mode,unsigned color);
+static bool power_context(void)
+{
+    unsigned mode=MODE;
+    return mode>=28 && mode<=30 && *(volatile uint32_t *)0x0003e900==0x030b6bac &&
+           *(volatile uint16_t *)0x0003e5f4==3 && !(native_ui_state.record[active()][8]&16u);
+}
+
 unsigned native_ui_owns_body(void)
 {
-    return native_ui_state.ready && MODE==0 && !native_ui_state.macro_length;
+    return native_ui_state.ready && ((MODE==0 && !native_ui_state.macro_length) || power_context());
 }
 
 void native_ui_mode_badge(unsigned receiver,unsigned mode,unsigned color)
@@ -283,9 +290,18 @@ unsigned native_ui_scan(void)
         return key;
     }
     if(!u->ready) return raw;
-    if(MODE!=0) {u->legacy=1;return raw;}
+    if(MODE!=0) {
+        u->legacy=1;
+        if(power_context() && raw!=u->last) {u->last=(uint8_t)raw;u->dirty=1;}
+        if(power_context()) {
+            if(raw==P1) return UP;
+            if(raw==P2) return DOWN;
+        }
+        return raw;
+    }
     if(u->legacy) {
         u->legacy=0;u->wait_release=1;u->last=0;u->samples=0;u->forward=0;u->dirty=1;
+        if(u->page==POWER_EDITOR) {u->page=CHANNEL_SETTINGS;u->focus=2;u->notice=0;}
     }
     if(u->wait_release) {
         if(raw==0 || raw==0x65) u->wait_release=0;
@@ -358,26 +374,61 @@ unsigned native_ui_scan(void)
 void native_ui_paint(void)
 {
     UiState *u=&native_ui_state;
-    if(!u->ready || MODE!=0 || u->macro_length || u->switch_pending) return;
+    bool power_screen=power_context();
+    bool have_records=!power_screen;
+    if(!u->ready || (!power_screen && (MODE!=0 || u->macro_length || u->switch_pending))) return;
     uint8_t records[2][51];
-    for(unsigned i=0;i<2;i++) SNAPSHOT(records[i],i);
+    if(!power_screen) for(unsigned i=0;i<2;i++) SNAPSHOT(records[i],i);
     PEND(SEM,0);
-    if(MODE!=0 || u->macro_length || u->switch_pending) {POST(SEM);return;}
-    for(unsigned i=0;i<2;i++) {
-        for(unsigned j=0;j<51;j++) u->record[i][j]=records[i][j];
-        copy_name(u->name[i],u->record[i]+32,16);
-        frequency(u->frequency[i],word(u->record[i]));
+    power_screen=power_context();
+    if(!power_screen && !have_records) {POST(SEM);return;}
+    if(!power_screen && (MODE!=0 || u->macro_length || u->switch_pending)) {POST(SEM);return;}
+    if(!power_screen) {
+        for(unsigned i=0;i<2;i++) {
+            for(unsigned j=0;j<51;j++) u->record[i][j]=records[i][j];
+            copy_name(u->name[i],u->record[i]+32,16);
+            frequency(u->frequency[i],word(u->record[i]));
+        }
     }
     copy_name(u->zone,(const uint8_t *)SETTINGS+1+active()*19,16);
     unsigned a=active(),b=1-a;
+    const volatile uint8_t *selected=(const volatile uint8_t *)0x0003e1d8;
+    for(unsigned j=0;j<48;j++) {
+        if(j<10 || j==13 || j>=32) u->record[a][j]=selected[j];
+    }
+    copy_name(u->name[a],u->record[a]+32,16);
+    frequency(u->frequency[a],word(u->record[a]));
     frequency(u->value[0],word(u->record[a]));
     frequency(u->value[1],word(u->record[a]+4));
     static const char *const power[]={"Low","Mid","High","Unknown"};
     const char *mode=(u->record[a][8]&16u)?"DMR":"FM";
     decimal(u->value[4],(u->record[a][13]&16u)?2:1,1);
     decimal(u->value[5],u->record[a][13]&15u,2);
-    for(int y=27;y<320;y++) {
-        gradient(y,0,27,240,293,RGB(20,36,48),RGB(8,17,26),0);
+    if(power_screen) u->focus=*(volatile uint8_t *)0x0003e5c8;
+    int first_row=power_screen?0:27;
+    for(int y=first_row;y<320;y++) {
+        gradient(y,0,first_row,240,320-first_row,RGB(20,36,48),RGB(8,17,26),0);
+        if(power_screen) {
+            gradient(y,0,0,240,55,RGB(32,54,66),RGB(18,33,44),0);
+            text(y,14,9,"TX Power",&font_8x16,FG);
+            text(y,14,34,u->name[a],&font_6x12,MUTED);
+            text(y,220,11,a?"B":"A",&font_6x12,ACCENT);
+            rect(y,0,54,240,1,BORDER,0);
+            static const char *const labels[]={"High power","Low power","Mid power"};
+            static const uint8_t values[]={2,0,1};
+            unsigned current=(u->record[a][8]>>1)&3u;
+            for(unsigned i=0;i<3;i++) {
+                int top=72+(int)i*65;
+                box(y,10,top,220,54,u->focus==i);
+                ring(y,30,top+26,7,2,current==values[i]?ACCENT:MUTED);
+                if(current==values[i]) rect(y,27,top+23,6,6,ACCENT,2);
+                text(y,50,top+9,labels[i],&font_8x16,FG);
+                text(y,50,top+31,current==values[i]?"Current setting":"Apply with OK",&font_6x12,MUTED);
+            }
+            if(u->focus>=3) {
+                text(y,12,281,"Selection unavailable",&font_6x12,AMBER);
+            } else text(y,12,281,"Choose power / OK applies",&font_6x12,MUTED);
+        } else {
         gradient(y,0,27,240,28,RGB(32,54,66),RGB(18,33,44),0);
         badge(y,12,33,14,14,ACCENT);
         rect(y,16,37,2,6,RGB(9,39,40),0);
@@ -453,12 +504,13 @@ void native_ui_paint(void)
             }
             rect(y,235,63,2,208,RGB(36,56,69),1);
             rect(y,235,63+(int)start*26,2,104,ACCENT,1);
-            text(y,12,283,"OK opens stock editor",&font_6x12,MUTED);
+            text(y,12,283,u->focus==2?"OK edits TX power":"OK opens stock editor",&font_6x12,MUTED);
+        }
         }
         gradient(y,0,300,240,20,RGB(29,49,61),RGB(17,30,41),0);
         rect(y,0,300,240,1,BORDER,0);
-        text(y,10,303,u->page==HOME&&u->focus==0?"OK Edit channel":"OK Select",&font_6x12,ACCENT);
-        text(y,195,303,"Back",&font_6x12,MUTED);
+        text(y,10,303,power_screen?"OK Apply":u->page==HOME&&u->focus==0?"OK Edit channel":"OK Select",&font_6x12,ACCENT);
+        text(y,power_screen?167:195,303,power_screen?"Back Cancel":"Back",&font_6x12,MUTED);
         WINDOW(0,(unsigned)y,239,(unsigned)y);
         COMMAND(0x2c);
         for(unsigned x=0;x<240;x++) PIXEL(u->row[x]);
@@ -481,12 +533,36 @@ void native_ui_key_complete(void *sem)
     }
     if(active()!=u->rendered_active) u->dirty=1;
     const volatile uint8_t *records[]={ (const volatile uint8_t *)0x0003e354,(const volatile uint8_t *)0x0003e218 };
+    records[active()]=(const volatile uint8_t *)0x0003e1d8;
     for(unsigned i=0;i<2;i++) {
         for(unsigned j=0;j<48;j++) {
             if((j<10 || j==13 || j>=32) && records[i][j]!=u->record[i][j]) u->dirty=1;
         }
     }
     if(u->dirty) native_ui_paint();
+}
+
+void native_ui_after_event(void)
+{
+    UiState *u=&native_ui_state;
+    if(!u->ready) return;
+    if(power_context()) {
+        if(u->page!=POWER_EDITOR || u->focus!=*(volatile uint8_t *)0x0003e5c8) u->dirty=1;
+        u->page=POWER_EDITOR;
+        if(u->dirty) native_ui_paint();
+    } else if(u->page==POWER_EDITOR && MODE==0) {
+        u->page=CHANNEL_SETTINGS;u->focus=2;u->notice=0;u->dirty=1;
+        native_ui_paint();
+    }
+}
+
+void native_ui_after_draw(void)
+{
+    if(native_ui_state.ready && power_context()) {
+        native_ui_state.page=POWER_EDITOR;
+        native_ui_state.dirty=1;
+        native_ui_paint();
+    }
 }
 
 void native_ui_home_ready(void)
