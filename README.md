@@ -28,11 +28,36 @@ icons and short transitions. System reduced-motion preferences are respected, an
 disabled in the review panel or Display settings.
 
 Channels/receiver selection, zone filtering, contact details, message composition, draft protection, draft
-editing, and simulated outbox sends work in browser memory. Back navigates; Backspace deletes text. Unsaved
+editing, and simulated outbox sends work in browser memory. Back navigates; * deletes text while editing. Unsaved
 messages offer Keep editing, Save draft, or Discard edits. Nothing is persisted across a page reload.
 
-Enter selects, Escape goes back, arrows navigate, M opens apps, and A switches the active receiver on Home.
-The physical-looking keypad and on-screen controls are both clickable.
+The prototype is **hardware-first**: LCD clicks are disabled by default. The simulated front panel matches the
+user-supplied device photo: Menu/OK on the left, shared Home/Back on the right, Up/Down and P1/P2 in the center,
+and the numeric keypad below. P1/P2 are left/right, as confirmed by the user. There is no invented center OK or
+dedicated Apps button.
+
+| Physical control | Proposed redesign binding | Desktop equivalent |
+| --- | --- | --- |
+| Menu/OK | Apps on Home; select elsewhere; finish text editing | Enter or M |
+| Home/Back | Short press Back; hold 600 ms Home, preserving dirty-draft confirmation | Escape / Home |
+| Up/Down | Channels on Home; grid rows or list items; fields in the composer | Up/Down arrows |
+| P1/P2 | Left/right; select A/B respectively on Home; move the text cursor while editing | Left/Right arrows |
+| Encoder | Previous/next channel or menu item, without a push action | `[` / `]` |
+| 1-9 outside editing | Focus a numbered item; OK confirms | 1-9 |
+| 2-9 while editing | Multi-tap letters; a new key or 800 ms commits a character | Number keys |
+| 0 / 1 while editing | Space / punctuation; literal digits in numeric mode | 0 / 1 |
+| * / # while editing | Delete before cursor / cycle abc, ABC, 123 | * or Backspace / # |
+| SK1 / SK2 | Prototype quick channels / scan from Home; assignments remain provisional | F1 / F2 |
+| PTT | Explicitly unavailable for RF in this prototype; never sends a message | P |
+
+Select the message field and press OK to enter keypad-editing mode. P1/P2 move the insertion point; Up/Down
+leave editing and move between fields. Press OK to finish editing, then Down and OK to save a draft.
+The text field is read-only to the browser: no touchscreen or full desktop keyboard is required.
+An inspection-only checkbox can re-enable LCD clicks, but it is not part of the hardware workflow.
+
+These are prototype software bindings, not claims about stock key assignments or confirmed pin wiring.
+The source board input map supports the keypad/side-key/encoder families; some physical labels and extra
+programmable-key wiring remain unverified. The analog volume knob is not used for digital UI navigation.
 
 The stock feature library is generated from the observed UI map and retains all 168 mapped routes. Controls
 not implemented in this first prototype are explicitly labeled **reference-only**, not successful simulations.

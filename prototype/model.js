@@ -14,6 +14,66 @@ export const contacts = [
   { id: "private", name: "TEST PRIVATE", number: 16776399, type: "Private" },
 ];
 
+const KEYPAD_TEXT = {
+  "0": " ", "1": ".,?!-1", "2": "abc2", "3": "def3", "4": "ghi4",
+  "5": "jkl5", "6": "mno6", "7": "pqrs7", "8": "tuv8", "9": "wxyz9",
+};
+
+export class KeypadEditor {
+  constructor(text = "", delay = 800) {
+    this.text = text;
+    this.cursor = text.length;
+    this.mode = "abc";
+    this.delay = delay;
+    this.pending = null;
+  }
+
+  commit() { this.pending = null; }
+
+  press(key, now) {
+    if (!Object.hasOwn(KEYPAD_TEXT, key)) throw new Error("Use the radio's number keypad to enter text.");
+    if (this.mode === "123") {
+      this.commit();
+      this.insert(key);
+      return;
+    }
+    const alphabet = this.mode === "ABC" ? KEYPAD_TEXT[key].toUpperCase() : KEYPAD_TEXT[key];
+    if (key !== "0" && this.pending?.key === key && now - this.pending.at <= this.delay) {
+      this.pending.index = (this.pending.index + 1) % alphabet.length;
+      this.pending.at = now;
+      this.text = this.text.slice(0, this.cursor - 1) + alphabet[this.pending.index] + this.text.slice(this.cursor);
+      return;
+    }
+    this.commit();
+    this.insert(alphabet[0]);
+    if (key !== "0") this.pending = { key, index: 0, at: now };
+  }
+
+  insert(character) {
+    if (this.text.length >= 128) throw new Error("Message full: delete a character before adding more.");
+    this.text = this.text.slice(0, this.cursor) + character + this.text.slice(this.cursor);
+    this.cursor++;
+  }
+
+  move(delta) {
+    this.commit();
+    this.cursor = Math.max(0, Math.min(this.text.length, this.cursor + delta));
+  }
+
+  erase() {
+    this.commit();
+    if (!this.cursor) return;
+    this.text = this.text.slice(0, this.cursor - 1) + this.text.slice(this.cursor);
+    this.cursor--;
+  }
+
+  cycleMode() {
+    this.commit();
+    const modes = ["abc", "ABC", "123"];
+    this.mode = modes[(modes.indexOf(this.mode) + 1) % modes.length];
+  }
+}
+
 export class RadioModel {
   constructor() {
     this.active = "B";

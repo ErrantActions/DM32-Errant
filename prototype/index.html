@@ -22,11 +22,11 @@
       <div class="principle"><span>01</span><div><h2>Readable at a glance</h2><p>One active receiver. Clear frequencies. Consistent contrast.</p></div></div>
       <div class="principle"><span>02</span><div><h2>Every key has a purpose</h2><p>Back always navigates. Deleting text stays inside the editor.</p></div></div>
       <div class="principle"><span>03</span><div><h2>Nothing gets lost</h2><p>Draft protection, remembered menu position, and a place for every mapped feature.</p></div></div>
-      <p class="small-note">Original vector icons. Native 240 &times; 320 layout, enlarged for review. All channels and messages are synthetic.</p>
+      <p class="small-note">Non-touch 240 &times; 320 display. Use the radio's keypad and directional controls below. All channels and messages are synthetic.</p>
     </section>
     <section class="device-column" aria-label="Radio prototype">
       <div class="device">
-        <div class="device-top"><span>DM-32UV</span><div class="speaker"><i></i><i></i><i></i><i></i></div><span class="device-mark">ERRANT / 01</span></div>
+        <div class="device-top"><span>DM-32UV</span><div class="speaker"><i></i><i></i><i></i><i></i></div><div class="encoder-controls" aria-label="Rotary encoder"><button data-hardware="encoder-up" aria-label="Encoder counterclockwise">-</button><span>ENC</span><button data-hardware="encoder-down" aria-label="Encoder clockwise">+</button></div><span class="device-mark">ERRANT / 01</span></div>
         <div class="screen-window"><div class="lcd" id="lcd" aria-label="240 by 320 radio display">
           <div id="status-strip"></div>
           <header id="screen-heading"></header>
@@ -36,22 +36,44 @@
           <div id="toast" role="status" aria-live="polite"></div>
         </div></div>
         <div class="hardware-keys" aria-label="Hardware keypad">
-          <button data-hardware="back" aria-label="Hardware Back"><svg class="icon"><use href="assets/icons.svg#back"></use></svg><span>BACK</span></button>
-          <div class="direction-pad"><button data-hardware="up" aria-label="Hardware Up"><svg class="icon"><use href="assets/icons.svg#up"></use></svg></button><button data-hardware="ok" class="ok-key" aria-label="Hardware OK">OK</button><button data-hardware="down" aria-label="Hardware Down"><svg class="icon"><use href="assets/icons.svg#down"></use></svg></button></div>
-          <button data-hardware="apps" aria-label="Hardware Apps"><svg class="icon"><use href="assets/icons.svg#radio"></use></svg><span>APPS</span></button>
+          <button data-hardware="ok" class="menu-key" aria-label="Hardware Menu OK"><svg class="icon"><use href="assets/icons.svg#radio"></use></svg><span>MENU / OK</span></button>
+          <div class="direction-pad">
+            <button data-hardware="up" class="pad-up" aria-label="Hardware Up"><svg class="icon"><use href="assets/icons.svg#up"></use></svg></button>
+            <button data-hardware="left" class="pad-left" aria-label="Hardware P1 left">P1</button>
+            <span class="pad-center" aria-hidden="true"></span>
+            <button data-hardware="right" class="pad-right" aria-label="Hardware P2 right">P2</button>
+            <button data-hardware="down" class="pad-down" aria-label="Hardware Down"><svg class="icon"><use href="assets/icons.svg#down"></use></svg></button>
+          </div>
+          <button data-hardware="back" class="home-back-key" aria-label="Hardware Home Back" title="Press for Back. Hold 600 ms for Home."><svg class="icon"><use href="assets/icons.svg#back"></use></svg><span>HOME / BACK</span></button>
+        </div>
+        <div class="number-pad" aria-label="Radio number keypad">
+          <button data-hardware="1" aria-label="Hardware key 1"><strong>1</strong><small>.,?!</small></button>
+          <button data-hardware="2" aria-label="Hardware key 2"><strong>2</strong><small>ABC</small></button>
+          <button data-hardware="3" aria-label="Hardware key 3"><strong>3</strong><small>DEF</small></button>
+          <button data-hardware="4" aria-label="Hardware key 4"><strong>4</strong><small>GHI</small></button>
+          <button data-hardware="5" aria-label="Hardware key 5"><strong>5</strong><small>JKL</small></button>
+          <button data-hardware="6" aria-label="Hardware key 6"><strong>6</strong><small>MNO</small></button>
+          <button data-hardware="7" aria-label="Hardware key 7"><strong>7</strong><small>PQRS</small></button>
+          <button data-hardware="8" aria-label="Hardware key 8"><strong>8</strong><small>TUV</small></button>
+          <button data-hardware="9" aria-label="Hardware key 9"><strong>9</strong><small>WXYZ</small></button>
+          <button data-hardware="*" aria-label="Hardware star"><strong>*</strong><small>DELETE</small></button>
+          <button data-hardware="0" aria-label="Hardware key 0"><strong>0</strong><small>SPACE</small></button>
+          <button data-hardware="#" aria-label="Hardware hash"><strong>#</strong><small>abc / 123</small></button>
         </div>
         <div class="device-bottom"><span></span><strong>ERRANT RF</strong><span></span></div>
       </div>
-      <p class="keyboard-hint"><kbd>Enter</kbd> select <kbd>Esc</kbd> back <kbd>&uarr;</kbd><kbd>&darr;</kbd> navigate <kbd>M</kbd> apps <kbd>A</kbd> receiver</p>
+      <p class="keyboard-hint"><kbd>Enter / M</kbd> OK <kbd>Esc</kbd> Back <kbd>Home</kbd> Home<br><kbd>&larr; / &rarr;</kbd> P1/P2 <kbd>0-9 * #</kbd> keypad <kbd>[ / ]</kbd> encoder</p>
     </section>
     <aside class="review-panel">
       <span class="section-label">PROTOTYPE CONTROLS</span>
       <h2>Take it for a spin.</h2>
       <div class="scenario-controls" aria-label="Demo scenarios"><button data-scenario="quiet" class="active">Quiet</button><button data-scenario="receive">Receiving</button><button data-scenario="scan">Scanning</button></div>
       <dl id="inspector"></dl>
-      <div class="review-card"><h3>Try these workflows</h3><ol><li>Select a channel or switch receivers.</li><li>Open Contacts and compose a message.</li><li>Back out without losing your draft.</li><li>Try Display settings and reduced motion.</li></ol></div>
+      <div class="review-card"><h3>Hardware-only walkthrough</h3><ol><li>MENU/OK opens Apps. Arrows or encoder select; OK opens.</li><li>On Home, P1 selects A and P2 selects B.</li><li>In a message, select its text field and press OK.</li><li>Use multi-tap 2-9, 0 for space, * to delete, # for case.</li><li>P1/P2 move the cursor. OK finishes editing; Down selects Save.</li><li>Press Back to navigate. Hold Home/Back for Home.</li></ol></div>
+      <div class="side-controls" aria-label="Side keys"><button data-hardware="ptt" aria-label="Hardware PTT">PTT <small>RF not connected</small></button><button data-hardware="sk1" aria-label="Hardware SK1">SK1 <small>Channels on Home</small></button><button data-hardware="sk2" aria-label="Hardware SK2">SK2 <small>Scan on Home</small></button></div>
       <div class="review-card subdued"><h3>What this is (and isn't)</h3><p>The primary workflows work in memory. The stock feature library preserves all 168 mapped routes, with unimplemented controls clearly marked.</p><p>No QEMU controls, firmware writes, RF, or external services are used.</p></div>
       <label class="motion-control"><input id="motion-toggle" type="checkbox" checked> Animate transitions</label>
+      <label class="motion-control"><input id="touch-toggle" type="checkbox"> Enable LCD clicks (inspection only)</label>
       <button class="reset-button" id="reset-prototype">Reset prototype data</button>
       <p id="load-status" class="small-note" role="status">Loading the mapped feature library...</p>
     </aside>

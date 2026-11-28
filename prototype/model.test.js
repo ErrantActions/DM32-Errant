@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { RadioModel } from "./model.js";
+import { RadioModel, KeypadEditor } from "./model.js";
 
 test("channel selection changes the active receiver only; zone membership stays coherent", () => {
   const radio = new RadioModel();
@@ -59,4 +59,48 @@ test("overlong messages are rejected without changing the existing text", () => 
   radio.updateMessage("Keep this");
   assert.throws(() => radio.updateMessage("x".repeat(129)), /128 characters/);
   assert.equal(radio.compose.text, "Keep this");
+});
+
+test("multi-tap cycles a key, commits on timeout, and respects cursor movement", () => {
+  const editor = new KeypadEditor();
+  editor.press("4", 0);
+  editor.press("4", 100);
+  assert.equal(editor.text, "h");
+  editor.press("4", 1000);
+  editor.press("4", 1100);
+  editor.press("4", 1200);
+  assert.equal(editor.text, "hi");
+  editor.move(-1);
+  editor.press("2", 1250);
+  assert.equal(editor.text, "hai");
+  editor.erase();
+  assert.equal(editor.text, "hi");
+});
+
+test("case and numeric modes work without a desktop keyboard", () => {
+  const editor = new KeypadEditor();
+  editor.cycleMode();
+  editor.press("2", 0);
+  editor.press("2", 100);
+  assert.equal(editor.text, "B");
+  editor.cycleMode();
+  editor.press("2", 200);
+  editor.press("2", 300);
+  assert.equal(editor.text, "B22");
+  editor.cycleMode();
+  editor.press("0", 400);
+  editor.press("0", 500);
+  assert.equal(editor.text, "B22  ");
+});
+
+test("a full keypad message can still cycle its last character but rejects insertion", () => {
+  const editor = new KeypadEditor("x".repeat(127));
+  editor.press("2", 0);
+  editor.press("2", 100);
+  assert.equal(editor.text, "x".repeat(127) + "b");
+  assert.throws(() => editor.press("3", 200), /Message full/);
+  assert.equal(editor.text, "x".repeat(127) + "b");
+  editor.erase();
+  editor.press("3", 300);
+  assert.equal(editor.text, "x".repeat(127) + "d");
 });

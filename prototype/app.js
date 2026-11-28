@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-import { RadioModel, channels, zones, contacts } from "./model.js";
+import { RadioModel, KeypadEditor, channels, zones, contacts } from "./model.js";
 
 let radio = new RadioModel();
 let catalog = null;
@@ -9,6 +9,11 @@ let largeText = false;
 let dialog = null;
 let actions = [];
 let toastTimer;
+let touchInspection = false;
+let textEditing = false;
+let keypad = null;
+let keypadOwner = null;
+let keypadTimer;
 const content = document.querySelector("#screen-content");
 const lcd = document.querySelector("#lcd");
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
@@ -39,7 +44,7 @@ const escape = value => String(value).replace(/[&<>"']/g, character => ({
   "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
 })[character]);
 const icon = name => `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#${name}"></use></svg>`;
-const go = (name, data) => { radio.open(name, data); render(); };
+const go = (name, data) => { finishText(); radio.open(name, data); render(); };
 const contactName = id => contacts.find(contact => contact.id === id)?.name || "Choose recipient";
 
 function notify(message, error = false) {
@@ -55,16 +60,57 @@ function invoke(action) {
   catch (error) { notify(error.message, true); }
 }
 
+function finishText() {
+  clearTimeout(keypadTimer);
+  keypad?.commit();
+  textEditing = false;
+}
+
+function beginMessage(recipient = "", draftId = null) {
+  finishText();
+  radio.startMessage(recipient, draftId);
+  keypad = new KeypadEditor(radio.compose.text);
+  keypadOwner = radio.compose;
+  render();
+}
+
+function keypadInput(key) {
+  if (!textEditing || !radio.compose) {
+    if (/^[1-9]$/.test(key)) {
+      if (radio.screen.name === "home") requestApps();
+      const index = Number(key) - 1;
+      const target = content.querySelector(`[data-select="${index}"]`);
+      if (!target || target.disabled) { notify("That shortcut isn't available on this screen."); return; }
+      moveFocus(index - radio.screen.focus);
+    } else notify("* Delete and # case are used inside the text editor.");
+    return;
+  }
+  invoke(() => {
+    clearTimeout(keypadTimer);
+    if (key === "*") keypad.erase();
+    else if (key === "#") keypad.cycleMode();
+    else keypad.press(key, performance.now());
+    radio.updateMessage(keypad.text);
+    render(false, false);
+    if (keypad.pending) {
+      const owner = keypad;
+      keypadTimer = setTimeout(() => {
+        if (textEditing && keypad === owner) { keypad.commit(); render(false, false); }
+      }, keypad.delay);
+    }
+  });
+}
+
 function row(label, subtitle, glyph, action, value = "", extra = "") {
   const index = actions.push(action) - 1;
   return `<button class="list-item ${radio.screen.focus === index ? "selected" : ""} ${extra}" data-select="${index}" aria-label="${escape(label)}">
-    ${icon(glyph)}<span class="item-copy"><strong>${escape(label)}</strong>${subtitle ? `<small>${escape(subtitle)}</small>` : ""}</span>
+    ${icon(glyph)}<span class="item-copy"><strong>${index < 9 ? `<span class="item-shortcut">${index + 1}</span>` : ""}${escape(label)}</strong>${subtitle ? `<small>${escape(subtitle)}</small>` : ""}</span>
     ${value ? `<span class="item-value">${escape(value)}</span>` : icon("chevron")}</button>`;
 }
 
 function tile(label, subtitle, glyph, color, action) {
   const index = actions.push(action) - 1;
-  return `<button class="app-tile ${radio.screen.focus === index ? "selected" : ""}" style="--tile-color:${color}" data-select="${index}" aria-label="${escape(label)}">${icon(glyph)}<span>${escape(label)}</span><small>${escape(subtitle)}</small></button>`;
+  return `<button class="app-tile ${radio.screen.focus === index ? "selected" : ""}" style="--tile-color:${color}" data-select="${index}" aria-label="${escape(label)}"><span class="tile-shortcut">${index + 1}</span>${icon(glyph)}<span>${escape(label)}</span><small>${escape(subtitle)}</small></button>`;
 }
 
 function empty(glyph, title, text) {
@@ -77,7 +123,7 @@ function homeView() {
   const standby = channels.find(channel => channel.id === radio.slots[other]);
   actions.push(() => go("channels"), () => { radio.active = other; render(); }, () => go("zones"));
   const receiving = scenario === "receive";
-  const activity = receiving ? "Demo RX / TEST GROUP A" : radio.scan ? "Scanning preview / 3 channels" : "Demo idle / low power";
+  const activity = receiving ? "Demo RX / TEST GROUP A" : radio.scan ? "Scanning preview / 3 channels" : "P1 selects A / P2 selects B";
   return `<div class="home-layout">
     <button class="hero-channel ${radio.screen.focus === 0 ? "selected" : ""}" data-select="0" aria-label="Choose active channel">
       <span class="hero-top">RECEIVER ${radio.active} / ACTIVE <span class="mode-tag ${active.mode === "DMR" ? "dmr" : ""}">${active.mode}</span></span>
@@ -117,19 +163,19 @@ function screenView() {
     case "contact": {
       const contact = contacts.find(item => item.id === screen.contactId);
       return `<div class="info-card">${icon("people")}<h3>${contact.name}</h3><div class="info-pair"><span>Call type</span><strong>${contact.type}</strong></div><div class="info-pair"><span>DMR ID</span><strong>${contact.number}</strong></div></div>
-        ${row("Write message", "Compose without transmitting", "message", () => { radio.startMessage(contact.id); render(); })}
+        ${row("Write message", "Compose without transmitting", "message", () => beginMessage(contact.id))}
         ${row("Stock contact actions", "Mapped controls / reference only", "book", () => openCatalogGroup(contact.type === "Private" ? "private-actions" : "group-actions"))}`;
     }
     case "messages": return `<div class="item-list">
-      ${row("Compose message", "Choose a recipient & write", "edit", () => { radio.startMessage(); render(); })}
+      ${row("Compose message", "Choose a recipient & write", "edit", () => beginMessage())}
       ${row("Inbox", "One synthetic preview message", "message", () => go("inbox"), "1")}
       ${row("Drafts", "Saved safely until you're ready", "edit", () => go("drafts"), String(radio.drafts.length))}
       ${row("Outbox", "Simulated sends only", "send", () => go("outbox"), String(radio.outbox.length))}
     </div>`;
     case "inbox": return `<div class="info-card"><div class="section-heading">SYNTHETIC MESSAGE / 10:24</div><h3>TEST GROUP A</h3><p>This is the new radio interface preview. No radio is connected.</p></div>
-      ${row("Reply in prototype", "Open a new message", "edit", () => { radio.startMessage("group-a"); render(); })}`;
+      ${row("Reply in prototype", "Open a new message", "edit", () => beginMessage("group-a"))}`;
     case "drafts": return radio.drafts.length ? `<div class="item-list">${radio.drafts.map(draft => row(
-      draft.text.slice(0, 24), contactName(draft.recipient), "edit", () => { radio.startMessage("", draft.id); render(); })).join("")}</div>` :
+      draft.text.slice(0, 24), contactName(draft.recipient), "edit", () => beginMessage("", draft.id))).join("")}</div>` :
       empty("edit", "No drafts yet", "Write a message, then Save draft. Nothing will be transmitted.");
     case "outbox": return radio.outbox.length ? `<div class="item-list">${radio.outbox.map(sent => row(
       sent.text.slice(0, 24), `${contactName(sent.recipient)} / simulated`, "send",
@@ -187,14 +233,19 @@ function screenView() {
 }
 
 function composeView() {
-  actions.push(() => go("recipients"), () => document.querySelector("#message-text").focus(),
-    () => { radio.saveDraft(); render(true); notify("Draft saved in prototype memory"); },
-    () => { radio.simulateSend(); render(true); notify("Simulated only / no message transmitted"); });
+  if (keypadOwner !== radio.compose) {
+    keypad = new KeypadEditor(radio.compose.text);
+    keypadOwner = radio.compose;
+    textEditing = false;
+  }
+  actions.push(() => go("recipients"), () => { textEditing = true; render(false, false); },
+    () => { finishText(); radio.saveDraft(); render(true); notify("Draft saved in prototype memory"); },
+    () => { finishText(); radio.simulateSend(); render(true); notify("Simulated only / no message transmitted"); });
   return `<button class="list-item recipient-button ${radio.screen.focus === 0 ? "selected" : ""}" data-select="0" aria-label="Choose recipient">${icon("people")}<span class="item-copy"><strong>${escape(contactName(radio.compose.recipient))}</strong></span>${icon("chevron")}</button>
-    <label class="composer-label" for="message-text">MESSAGE <span id="remaining">${128 - radio.compose.text.length} left</span></label>
-    <textarea class="composer-text" id="message-text" data-select="1" maxlength="128" placeholder="Write your message..." aria-label="Message text">${escape(radio.compose.text)}</textarea>
-    <div class="compose-actions"><button data-select="2" aria-label="Save draft" ${radio.compose.text.trim() ? "" : "disabled"}>Save draft</button><button data-select="3" aria-label="Simulate send" ${radio.compose.text.trim() && radio.compose.recipient ? "" : "disabled"}>Simulate send</button></div>
-    <div class="activity-bar">Local prototype / no RF transmission</div>`;
+    <label class="composer-label" for="message-text">${textEditing ? `EDIT / ${keypad.mode}` : "2 MESSAGE / OK to edit"} <span id="remaining">${128 - radio.compose.text.length} left</span></label>
+    <textarea class="composer-text ${radio.screen.focus === 1 ? "selected" : ""} ${textEditing ? "keypad-editing" : ""}" id="message-text" data-select="1" readonly placeholder="Use 2-9 to enter letters..." aria-label="Message text">${escape(radio.compose.text)}</textarea>
+    <div class="compose-actions"><button data-select="2" class="${radio.screen.focus === 2 ? "selected" : ""}" aria-label="Save draft" ${radio.compose.text.trim() ? "" : "disabled"}>3 Save draft</button><button data-select="3" class="${radio.screen.focus === 3 ? "selected" : ""}" aria-label="Simulate send" ${radio.compose.text.trim() && radio.compose.recipient ? "" : "disabled"}>4 Simulate send</button></div>
+    <div class="activity-bar">${textEditing ? "* Delete / # case / P1-P2 cursor" : "Up/Down fields / OK selects"}</div>`;
 }
 
 function openCatalogGroup(id) {
@@ -203,7 +254,7 @@ function openCatalogGroup(id) {
   go("catalogGroup", { groupId: id });
 }
 
-function render(reverse = false) {
+function render(reverse = false, animate = true) {
   actions = [];
   const [title, glyph] = titles[radio.screen.name];
   const actualTitle = radio.screen.name === "catalogGroup" ? groupNames[radio.screen.groupId] || radio.screen.groupId : title;
@@ -211,33 +262,42 @@ function render(reverse = false) {
   document.querySelector("#screen-heading").innerHTML = `${icon(glyph)}<h2>${escape(actualTitle)}</h2><span class="count">${radio.active}</span>`;
   content.innerHTML = screenView();
   content.getAnimations().forEach(animation => animation.cancel());
-  if (radio.motion && !reducedMotion.matches) {
+  if (animate && radio.motion && !reducedMotion.matches) {
     content.animate([
       { opacity: 0.6, transform: `translateX(${reverse ? -6 : 8}px)` },
       { opacity: 1, transform: "translateX(0)" },
     ], { duration: 150, easing: "ease-out" });
   }
   document.body.classList.toggle("no-motion", !radio.motion);
+  document.body.classList.toggle("touch-inspection", touchInspection);
   lcd.classList.toggle("large-text", largeText);
   document.querySelector("#motion-toggle").checked = radio.motion;
-  document.querySelector("#softkeys").innerHTML = `<button id="soft-back" aria-label="${radio.screen.name === "home" ? "Open apps" : "Navigate back"}">${icon(radio.screen.name === "home" ? "radio" : "back")}${radio.screen.name === "home" ? "Apps" : "Back"}</button><button id="soft-select" aria-label="Select focused item" ${actions.length ? "" : "disabled"}>${actions.length ? radio.screen.name === "compose" ? "Select" : "Open" : "View only"}${icon("chevron")}</button>`;
-  document.querySelector("#soft-back").onclick = () => radio.screen.name === "home" ? requestApps() : requestBack();
-  document.querySelector("#soft-select").onclick = selectFocused;
+  document.querySelector("#softkeys").innerHTML = `<span>${textEditing ? "OK Done" : radio.screen.name === "home" ? "OK Apps" : actions.length ? "OK Select" : "View only"}</span><span>Back / hold Home</span>`;
   content.querySelectorAll("[data-select]").forEach(button => {
+    button.tabIndex = touchInspection ? 0 : -1;
     button.onclick = () => invoke(() => {
+      if (!touchInspection) return;
       radio.screen.focus = Number(button.dataset.select);
       actions[radio.screen.focus]();
     });
   });
   const editor = document.querySelector("#message-text");
-  if (editor) editor.addEventListener("input", () => invoke(() => {
-    radio.updateMessage(editor.value);
-    document.querySelector("#remaining").textContent = `${128 - editor.value.length} left`;
-    content.querySelector('[data-select="2"]').disabled = !editor.value.trim();
-    content.querySelector('[data-select="3"]').disabled = !editor.value.trim() || !radio.compose.recipient;
-  }));
+  if (editor && textEditing && !dialog) {
+    editor.focus({ preventScroll: true });
+    editor.setSelectionRange(keypad.pending ? keypad.cursor - 1 : keypad.cursor, keypad.cursor);
+  }
   renderDialog();
+  if (!dialog) showFocus();
   updateInspector();
+}
+
+function showFocus() {
+  const target = content.querySelector(`[data-select="${radio.screen.focus}"]`);
+  if (!target) return;
+  const top = target.offsetTop;
+  const bottom = top + target.offsetHeight;
+  if (top < content.scrollTop) content.scrollTop = top;
+  else if (bottom > content.scrollTop + content.clientHeight) content.scrollTop = bottom - content.clientHeight;
 }
 
 function updateInspector() {
@@ -261,14 +321,22 @@ function renderDialog() {
     <button data-dialog="keep" class="${dialog.focus === 0 ? "selected" : ""}">Keep editing</button>
     <button data-dialog="save" class="${dialog.focus === 1 ? "selected" : ""}" ${radio.compose.text.trim() ? "" : "disabled"}>Save draft</button>
     <button data-dialog="discard" class="danger ${dialog.focus === 2 ? "selected" : ""}">Discard edits</button></div>`;
-  overlay.querySelectorAll("[data-dialog]").forEach(button => { button.onclick = () => resolveDialog(button.dataset.dialog); });
+  overlay.querySelectorAll("[data-dialog]").forEach(button => {
+    button.onclick = () => { if (touchInspection) resolveDialog(button.dataset.dialog); };
+  });
   overlay.querySelectorAll("button")[dialog.focus].focus();
 }
 
 function resolveDialog(choice) {
   invoke(() => {
     const destination = dialog.destination;
-    if (choice === "keep") { dialog = null; renderDialog(); return; }
+    if (choice === "keep") {
+      textEditing = dialog.resumeEditing;
+      dialog = null;
+      render(false, false);
+      return;
+    }
+    finishText();
     if (choice === "save") radio.saveDraft();
     else radio.discardMessage();
     dialog = null;
@@ -281,13 +349,15 @@ function resolveDialog(choice) {
 
 function leaveCompose(destination) {
   if (radio.screen.name !== "compose") return false;
-  if (radio.dirtyMessage) { dialog = { focus: 0, destination }; renderDialog(); return true; }
+  const resumeEditing = textEditing;
+  finishText();
+  if (radio.dirtyMessage) { dialog = { focus: 0, destination, resumeEditing }; renderDialog(); return true; }
   radio.discardMessage();
   return false;
 }
 
 function requestBack() {
-  if (dialog) { dialog = null; renderDialog(); return; }
+  if (dialog) { resolveDialog("keep"); return; }
   if (radio.screen.name === "compose") {
     if (leaveCompose("back")) return;
     render(true);
@@ -305,8 +375,17 @@ function requestApps() {
   render();
 }
 
+function requestHome() {
+  if (dialog) return;
+  if (leaveCompose("home")) return;
+  finishText();
+  radio.home();
+  render(true);
+}
+
 function selectFocused() {
   if (dialog) { resolveDialog(["keep", "save", "discard"][dialog.focus]); return; }
+  if (textEditing) { finishText(); render(false, false); return; }
   if (radio.screen.name === "home") { requestApps(); return; }
   invoke(() => {
     if (!actions[radio.screen.focus]) { notify("This screen is view-only."); return; }
@@ -321,6 +400,7 @@ function moveFocus(delta) {
     renderDialog();
     return;
   }
+  if (textEditing) finishText();
   if (radio.screen.name === "home") {
     const list = radio.availableChannels;
     const index = list.findIndex(channel => channel.id === radio.slots[radio.active]);
@@ -329,41 +409,92 @@ function moveFocus(delta) {
     return;
   }
   if (!actions.length) return;
-  radio.screen.focus = (radio.screen.focus + delta + actions.length) % actions.length;
+  do { radio.screen.focus = (radio.screen.focus + delta + actions.length) % actions.length; }
+  while (content.querySelector(`[data-select="${radio.screen.focus}"]`)?.disabled);
   content.querySelectorAll("[data-select]").forEach(button => {
     button.classList.toggle("selected", Number(button.dataset.select) === radio.screen.focus);
   });
-  content.querySelector(`[data-select="${radio.screen.focus}"]`)?.scrollIntoView({ block: "nearest" });
+  showFocus();
+  if (radio.screen.name === "compose") render(false, false);
 }
 
 function hardware(key) {
-  if (key === "back") requestBack();
-  else if (key === "apps") requestApps();
+  if (/^[0-9*#]$/.test(key)) {
+    if (dialog) {
+      const index = Number(key) - 1;
+      if (!Number.isInteger(index) || index < 0 || index > 2 || (index === 1 && !radio.compose.text.trim())) {
+        notify("Use Up/Down and OK for this confirmation.");
+      } else { dialog.focus = index; renderDialog(); }
+    } else keypadInput(key);
+  }
+  else if (key === "back") requestBack();
+  else if (key === "home") requestHome();
   else if (key === "ok") selectFocused();
-  else moveFocus((key === "up" ? -1 : 1) * (radio.screen.name === "apps" ? 2 : 1));
+  else if (key === "left" || key === "right") {
+    const delta = key === "left" ? -1 : 1;
+    if (textEditing && !dialog) { keypad.move(delta); render(false, false); }
+    else if (radio.screen.name === "home" && !dialog) {
+      radio.active = key === "left" ? "A" : "B";
+      render(false, false);
+    } else moveFocus(delta);
+  }
+  else if (key === "encoder-up" || key === "encoder-down") moveFocus(key === "encoder-up" ? -1 : 1);
+  else if (key === "up" || key === "down") moveFocus((key === "up" ? -1 : 1) * (radio.screen.name === "apps" ? 2 : 1));
+  else if (key === "sk1" || key === "sk2") {
+    if (radio.screen.name === "home") go(key === "sk1" ? "channels" : "scan");
+    else notify("Prototype quick keys are available from Home.");
+  }
+  else if (key === "ptt") notify("PTT is RF-only. This prototype never transmits.");
+  else throw new Error(`Unknown hardware key: ${key}`);
 }
 
-document.querySelectorAll("[data-hardware]").forEach(button => { button.onclick = () => hardware(button.dataset.hardware); });
+document.querySelectorAll("[data-hardware]").forEach(button => {
+  if (button.dataset.hardware !== "back") {
+    button.onclick = () => invoke(() => hardware(button.dataset.hardware));
+    return;
+  }
+  let holdTimer;
+  let held = false;
+  let pressing = false;
+  button.onpointerdown = event => {
+    if (event.button !== 0) return;
+    pressing = true;
+    held = false;
+    button.setPointerCapture(event.pointerId);
+    holdTimer = setTimeout(() => { held = true; invoke(requestHome); }, 600);
+  };
+  button.onpointerup = () => {
+    if (!pressing) return;
+    pressing = false;
+    clearTimeout(holdTimer);
+    if (!held) invoke(requestBack);
+  };
+  button.onpointercancel = () => { pressing = false; clearTimeout(holdTimer); };
+  button.onclick = event => { if (event.detail === 0) invoke(requestBack); };
+  window.addEventListener("blur", () => { pressing = false; clearTimeout(holdTimer); });
+});
 document.addEventListener("keydown", event => {
-  if (event.repeat) return;
-  const editing = event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement;
+  if (event.repeat || event.ctrlKey || event.altKey || event.metaKey) return;
   if (event.key === "Escape") { event.preventDefault(); requestBack(); return; }
-  if (editing && !dialog) return;
+  if (event.target instanceof HTMLInputElement && !dialog) return;
   if (dialog && event.key === "Tab") {
     event.preventDefault();
     moveFocus(event.shiftKey ? -1 : 1);
     return;
   }
-  const key = { Enter: "ok", ArrowUp: "up", ArrowDown: "down", m: "apps", M: "apps" }[event.key];
-  if (key) { event.preventDefault(); hardware(key); }
-  else if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+  const key = {
+    Enter: "ok", ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right",
+    m: "ok", M: "ok", Home: "home", F1: "sk1", F2: "sk2", "[": "encoder-up", "]": "encoder-down", p: "ptt", P: "ptt",
+    Backspace: "*", Delete: "*",
+  }[event.key] || (/^[0-9*#]$/.test(event.key) ? event.key : null);
+  if (key) { event.preventDefault(); invoke(() => hardware(key)); }
+  else if ((event.key === "a" || event.key === "A") && radio.screen.name === "home") hardware("left");
+  else if (textEditing && event.key.length === 1) {
     event.preventDefault();
-    if (radio.screen.name === "home") { radio.active = radio.active === "A" ? "B" : "A"; render(); }
-    else moveFocus(event.key === "ArrowLeft" ? -1 : 1);
-  } else if ((event.key === "a" || event.key === "A") && radio.screen.name === "home") {
-    radio.active = radio.active === "A" ? "B" : "A"; render();
+    notify("Use 2-9 for letters, 0 for space, and # for case.");
   }
 });
+document.querySelector("#touch-toggle").onchange = event => { touchInspection = event.target.checked; render(false, false); };
 document.querySelector("#motion-toggle").onchange = event => { radio.motion = event.target.checked; render(); };
 reducedMotion.addEventListener("change", event => {
   if (event.matches) content.getAnimations().forEach(animation => animation.cancel());
@@ -378,7 +509,8 @@ document.querySelectorAll("[data-scenario]").forEach(button => {
 });
 document.querySelector("#reset-prototype").onclick = () => {
   if (!confirm("Reset this prototype's channels, drafts, and simulated sends? The stock emulator is not affected.")) return;
-  radio = new RadioModel(); dialog = null; scenario = "quiet"; largeText = false;
+  finishText();
+  radio = new RadioModel(); dialog = null; scenario = "quiet"; largeText = false; keypad = null; keypadOwner = null;
   document.querySelectorAll("[data-scenario]").forEach(button => button.classList.toggle("active", button.dataset.scenario === "quiet"));
   render();
   notify("Prototype reset / stock unchanged");
