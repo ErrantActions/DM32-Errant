@@ -130,6 +130,14 @@ navigation history, dirty-exit confirmation, asynchronous/failed-save preservati
 input handling. The route inventory is generated from the observed map and rejects missing or duplicate
 entries. Activation requires a binding for every route; weak success-shaped service defaults are not used.
 
+The standalone screen controller handles native lists/grids, empty states, field staging, action
+confirmation and pending operations. Home arrows select without tuning; P1/P2 select the receiver,
+and the encoder tunes only on Home. Held Home protects unfinished field edits, including failed saves.
+Page descriptions and rows must be synchronous, side-effect-free reads. Opening an action page never
+executes its service: OK does. Staging edits must not persist them; commit/discard own the transaction,
+and a failed operation must leave the draft intact. These contracts currently have host test backends,
+not verified L01 radio-service bindings.
+
 This core is **not yet integrated into the running firmware**. Stock-service bindings, route-specific
 widgets and end-to-end migration remain required. Passing the core tests or generating 168 labels does not
 mean the rewrite is complete. The current QEMU viewer remains the separately documented hybrid build.
@@ -137,6 +145,7 @@ mean the rewrite is complete. The current QEMU viewer remains the separately doc
 ```powershell
 node tools\build-ui-rewrite-catalog.mjs --check
 wsl.exe -d K2DebianKernelBuilder --cd $PWD -- sh -lc 'gcc -std=c11 -Wall -Wextra -Werror firmware/ui/rewrite/ui_core.c firmware/ui/rewrite/ui_input.c firmware/ui/rewrite/ui_routes.c firmware/ui/rewrite/ui_core_test.c -o local/ui-rewrite/core-tests && local/ui-rewrite/core-tests'
+wsl.exe -d K2DebianKernelBuilder --cd $PWD -- sh -lc 'gcc -std=c11 -Wall -Wextra -Werror firmware/ui/rewrite/ui_core.c firmware/ui/rewrite/ui_input.c firmware/ui/rewrite/ui_routes.c firmware/ui/rewrite/ui_controller.c firmware/ui/rewrite/ui_controller_test.c -o local/ui-rewrite/controller-tests && local/ui-rewrite/controller-tests'
 ```
 
 ### Native firmware UI: first QEMU integration
