@@ -255,9 +255,14 @@ static void launch(unsigned category,unsigned field)
 }
 
 extern void native_ui_legacy_mode_badge(unsigned receiver,unsigned mode,unsigned color);
+unsigned native_ui_owns_body(void)
+{
+    return native_ui_state.ready && MODE==0 && !native_ui_state.macro_length;
+}
+
 void native_ui_mode_badge(unsigned receiver,unsigned mode,unsigned color)
 {
-    if(native_ui_state.ready && MODE==0 && !native_ui_state.macro_length) {
+    if(native_ui_owns_body()) {
         native_ui_state.dirty=1;
         return;
     }

@@ -20,3 +20,38 @@ native_ui_legacy_mode_badge:
     zextb r0, r0
     lrw r3, 0x0302f556
     jmp r3
+
+    .section .text.ui_clock_gate,"ax",@progbits
+    .global native_ui_clock_gate
+native_ui_clock_gate:
+    subi sp, sp, 32
+    st.w r0, (sp, 0)
+    st.w r1, (sp, 4)
+    st.w r2, (sp, 8)
+    st.w r3, (sp, 12)
+    st.w r12, (sp, 16)
+    st.w r13, (sp, 20)
+    st.w r15, (sp, 24)
+    bsr native_ui_owns_body
+    bez r0, .Lclock_draw
+    ld.w r0, (sp, 0)
+    ld.w r1, (sp, 4)
+    ld.w r2, (sp, 8)
+    ld.w r3, (sp, 12)
+    ld.w r12, (sp, 16)
+    ld.w r13, (sp, 20)
+    ld.w r15, (sp, 24)
+    addi sp, sp, 32
+    lrw r3, 0x0301ab92
+    jmp r3
+.Lclock_draw:
+    ld.w r0, (sp, 0)
+    ld.w r1, (sp, 4)
+    ld.w r2, (sp, 8)
+    ld.w r3, (sp, 12)
+    ld.w r12, (sp, 16)
+    ld.w r13, (sp, 20)
+    ld.w r15, (sp, 24)
+    addi sp, sp, 32
+    andi r0, r0, 16
+    rts

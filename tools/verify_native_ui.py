@@ -64,20 +64,23 @@ def verify(workdir: Path, build: Path, firmware: Path, fixture: Path, *, digital
             control = connect_guest(process, qmp_path)
             qmp = control
 
-            def memory(address: int, size: int) -> bytes:
+            def debugger(command: str) -> str:
                 control.execute("stop")
                 client = RspClient("127.0.0.1", port, timeout=5)
                 try:
-                    reply = client.command(f"m{address:x},{size:x}")
-                    if reply.startswith("E"):
-                        raise RuntimeError(f"GDB read failed at {address:#x}: {reply}")
-                    data = bytes.fromhex(reply)
-                    if len(data) != size:
-                        raise RuntimeError("Incomplete GDB memory reply.")
-                    return data
+                    return client.command(command)
                 finally:
                     client.close()
                     control.execute("cont")
+
+            def memory(address: int, size: int) -> bytes:
+                reply = debugger(f"m{address:x},{size:x}")
+                if reply.startswith("E"):
+                    raise RuntimeError(f"GDB read failed at {address:#x}: {reply}")
+                data = bytes.fromhex(reply)
+                if len(data) != size:
+                    raise RuntimeError("Incomplete GDB memory reply.")
+                return data
 
             def state() -> bytes:
                 return memory(0x18005000, 50)
@@ -115,6 +118,31 @@ def verify(workdir: Path, build: Path, firmware: Path, fixture: Path, *, digital
                 captures.append({"label": label, "sha256": hashlib.sha256(image).hexdigest()})
                 return rows
 
+            def clock_tick(label: str) -> None:
+                if debugger("Z1,301aad4,4") != "OK":
+                    raise RuntimeError("Could not watch the legacy clock drawing path.")
+                try:
+                    if debugger("M307a1,1:ff") != "OK":
+                        raise RuntimeError("Could not invalidate the stock clock's last-painted minute.")
+                    deadline = time.monotonic() + 5
+                    while True:
+                        status = control.execute("query-status")
+                        assert isinstance(status,dict) and status["running"], "Stock clock entered its legacy drawing path on a native screen."
+                        if memory(0x307a1, 1) != b"\xff":
+                            break
+                        if time.monotonic() >= deadline:
+                            raise TimeoutError("Stock RTC cache stopped updating.")
+                        time.sleep(.1)
+                    time.sleep(.6)
+                    status = control.execute("query-status")
+                    assert isinstance(status,dict) and status["running"], "Stock clock entered its legacy drawing path on a native screen."
+                    rows = snapshot(label)
+                    black = sum(pixel == 0 for row in rows[257:282] for pixel in row[18:226])
+                    assert black == 0, f"Stock clock erased {black} native-body pixels."
+                finally:
+                    if debugger("z1,301aad4,4") != "OK":
+                        raise RuntimeError("Could not remove the clock drawing watchpoint.")
+
             settle()
             home = snapshot("home")
             colored = sum(pixel != 0 for row in home[27:] for pixel in row)
@@ -125,6 +153,7 @@ def verify(workdir: Path, build: Path, firmware: Path, fixture: Path, *, digital
                 return (r*3+g*6+b)//10
             assert brightness(home[69][175])-brightness(home[153][175]) >= 12, "Hero card lost its light-to-dark depth."
             assert brightness(home[160][3])-brightness(home[160][20]) >= 8, "Raised card shadow is missing."
+            clock_tick("home-after-clock-tick")
             channels = memory(0x3e354, 48), memory(0x3e218, 48)
             expected = b"TEST DMR A" if digital_first else b"TEST FM"
             assert all(record[32:32+len(expected)] == expected for record in channels), "Native boot lost the synthetic channels."
@@ -177,6 +206,8 @@ def verify(workdir: Path, build: Path, firmware: Path, fixture: Path, *, digital
             press("Ok")
             assert state()[5:7] == bytes((2, 0)), "Home Menu did not open this channel's settings."
             snapshot("channel-settings")
+            clock_tick("settings-after-clock-tick")
+            assert state()[5:7] == bytes((2,0)), "Clock tick changed the native selection."
             press("Ok")
             assert memory(0x320af, 1) != b"\0", "Stock frequency editor bridge did not leave Home."
             snapshot("stock-frequency-editor")

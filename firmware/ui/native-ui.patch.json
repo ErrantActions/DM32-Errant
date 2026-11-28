@@ -7,7 +7,8 @@
     {"start":"0x03012d4e","end_exclusive":"0x03012d52","justification":"Replace scan call; preserve stock semaphore and bus restoration."},
     {"start":"0x03012f84","end_exclusive":"0x03012f88","justification":"Redraw consumed native navigation only after stock keypad semaphore release."},
     {"start":"0x0303a460","end_exclusive":"0x0303a464","justification":"Append native frontend after full AND partial stock Home refresh; preserve stock epilogue."},
-    {"start":"0x0302f552","end_exclusive":"0x0302f556","justification":"Preserve the saved caller frame; suppress only the legacy receiver-mode bitmap on native Home and forward unchanged in stock screens."}
+    {"start":"0x0302f552","end_exclusive":"0x0302f556","justification":"Preserve the saved caller frame; suppress only the legacy receiver-mode bitmap on native Home and forward unchanged in stock screens."},
+    {"start":"0x0301aad0","end_exclusive":"0x0301aad4","justification":"Keep RTC reading and cache updates; gate only stock date/time formatting and drawing while native screens own the body."}
   ],
   "blobs": [
     {
@@ -24,12 +25,15 @@
     {"name":"scan_proxy","addr":"0x03012d4e","expect":"ffe385ff","branch":{"kind":"bsr","target":"@ui:native_ui_scan"}},
     {"name":"key_complete","addr":"0x03012f84","expect":"ffe3dcca","branch":{"kind":"bsr","target":"@ui:native_ui_key_complete"}},
     {"name":"home_tail","addr":"0x0303a460","expect":"0d149114","branch":{"kind":"bsr","target":"@ui:native_ui_home_tail"}},
-    {"name":"mode_badge","addr":"0x0302f552","expect":"22140074","branch":{"kind":"bsr","target":"@ui:native_ui_mode_badge_tail"}}
+    {"name":"mode_badge","addr":"0x0302f552","expect":"22140074","branch":{"kind":"bsr","target":"@ui:native_ui_mode_badge_tail"}},
+    {"name":"clock_body_gate","addr":"0x0301aad0","expect":"00e41020","branch":{"kind":"bsr","target":"@ui:native_ui_clock_gate"}}
   ],
   "asserts": [
     {"name":"snapshot_entry","addr":"0x030305e8","expect":"d5143f14436d8475"},
     {"name":"window_entry","addr":"0x03016fd8","expect":"d21445750d750174"},
     {"name":"command_iram_source","addr":"0x030d9934","expect":"00749033754300b3"},
-    {"name":"pixel_iram_source","addr":"0x030d994c","expect":"d1140175084cffe3"}
+    {"name":"pixel_iram_source","addr":"0x030d994c","expect":"d1140175084cffe3"},
+    {"name":"clock_draw_resume","addr":"0x0301aad4","expect":"007400e90900"},
+    {"name":"clock_return","addr":"0x0301ab92","expect":"0d149614"}
   ]
 }

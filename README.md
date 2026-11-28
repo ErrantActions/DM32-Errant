@@ -129,6 +129,8 @@ The native skin uses dithered RGB565 gradients, raised cards with shadows/highli
 and a stronger frequency hierarchy. Decorative contours are artwork, not simulated RF activity.
 The late stock receiver-mode bitmap is suppressed only while the native Home shell owns the display;
 stock screens retain their original renderer, preventing a cyan legacy badge from overpainting the new cards.
+The periodic stock date/time painter is also gated on native screens. RTC reading and cache updates still
+run; only its legacy formatting/drawing is skipped, so clock ticks cannot paint green text over native fields.
 Up/Down selects on Home without tuning. P1/P2 selects real A/B receivers idempotently.
 Menu/OK on the active channel opens that channel's settings.
 
