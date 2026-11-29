@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 */
 #include "ui_channel.h"
+#include "ui_settings.h"
 #if !defined(__csky__)
 #error "The L01 absolute-address adapter must only be built for C-SKY."
 #endif
@@ -18,6 +19,10 @@
 #define OPERATING_MODE (*(const volatile uint8_t *)0x0003e152)
 #define TEMP_CHANNEL (*(const volatile uint16_t *)0x0003e19a)
 #define SELECTED ((const volatile uint8_t *)0x0003e1d8)
+#define CONFIG_GET ((uint8_t (*)(uint8_t))0x0304acdc)
+#define CONFIG_SET ((uint8_t (*)(uint8_t,uint8_t))0x03049a4c)
+#define VOICE_SET ((void (*)(uint8_t,uint8_t))0x0304b544)
+#define BACKLIGHT_APPLY ((void (*)(uint8_t))0x0301b62c)
 
 static bool profile(void)
 {
@@ -143,5 +148,60 @@ UiResult ui_l01_channel_apply(uint16_t number)
        (SELECTED[9]&128u)!=(expected.draft[0x19]&128u)) return UI_BACKEND_FAILED;
     if((expected.draft[0x18]&16u) && (SELECTED[13]&31u)!=(expected.draft[0x1d]&31u)) return UI_BACKEND_FAILED;
     for(unsigned i=0;i<16;i++) if(SELECTED[32+i]!=expected.draft[i]) return UI_BACKEND_FAILED;
+    return UI_OK;
+}
+static bool setting_profile(void)
+{
+    return profile() && *(const volatile uint32_t *)0x0304acdc==0x38447400 &&
+           *(const volatile uint32_t *)0x03049a4c==0x142314d2 &&
+           *(const volatile uint32_t *)0x0304b544==0x142114d3 &&
+           *(const volatile uint32_t *)0x0301b62c==0x748014d0;
+}
+static UiResult setting_info(UiSettingField field,uint8_t *parameter,uint8_t *count,uint16_t *offset)
+{
+    switch(field) {
+    case UI_SETTING_BACKLIGHT:*parameter=49;*count=6;*offset=0x30;return UI_OK;
+    case UI_SETTING_LIGHT_TIME:*parameter=45;*count=12;*offset=0x31;return UI_OK;
+    case UI_SETTING_KEY_TONE:*parameter=17;*count=2;*offset=0x20;return UI_OK;
+    case UI_SETTING_SMS_PROMPT:*parameter=18;*count=2;*offset=0x20;return UI_OK;
+    case UI_SETTING_GROUP_CALL:*parameter=19;*count=2;*offset=0x20;return UI_OK;
+    case UI_SETTING_PRIVATE_CALL:*parameter=20;*count=2;*offset=0x20;return UI_OK;
+    case UI_SETTING_CALL_END:*parameter=21;*count=2;*offset=0x20;return UI_OK;
+    case UI_SETTING_TALK_PERMIT:*parameter=22;*count=2;*offset=0x20;return UI_OK;
+    default:return UI_INVALID;
+    }
+}
+UiResult ui_l01_setting_value(UiSettingField field,uint8_t *value)
+{
+    if(!value) return UI_INVALID;
+    if(!setting_profile()) return UI_BACKEND_FAILED;
+    uint8_t parameter,count;uint16_t offset;
+    UiResult result=setting_info(field,&parameter,&count,&offset);
+    if(result!=UI_OK) return result;
+    uint8_t current=CONFIG_GET(parameter);
+    if(current>=count) return UI_INVALID;
+    *value=current;
+    return UI_OK;
+}
+UiResult ui_l01_setting_apply(UiSettingField field,uint8_t value)
+{
+    if(!setting_profile()) return UI_BACKEND_FAILED;
+    uint8_t parameter,count;uint16_t offset;
+    UiResult result=setting_info(field,&parameter,&count,&offset);
+    if(result!=UI_OK) return result;
+    if(value>=count) return UI_INVALID;
+    if(field>=UI_SETTING_KEY_TONE) VOICE_SET((uint8_t)(field-UI_SETTING_KEY_TONE),(uint8_t)(value^1u));
+    else if(CONFIG_SET(parameter,value)!=1) return UI_BACKEND_FAILED;
+    uint8_t persisted=0;
+    PEND(NVS_SEM,0);
+    uint16_t physical=page(4);
+    if(physical) READ_PAGE(physical,offset,&persisted,1);
+    POST(NVS_SEM);
+    if(!physical) return UI_COMMIT_UNCERTAIN;
+    if(field>=UI_SETTING_KEY_TONE) persisted=(persisted>>(8u-(unsigned)field))&1u;
+    uint8_t current;
+    result=ui_l01_setting_value(field,&current);
+    if(result!=UI_OK || current!=value || persisted!=value) return UI_COMMIT_UNCERTAIN;
+    if(field==UI_SETTING_BACKLIGHT) BACKLIGHT_APPLY(value);
     return UI_OK;
 }

@@ -150,6 +150,11 @@ checks write readback, protects conflicting/unconfirmed saves, and uses the stoc
 FM name/RX/power/bandwidth and DMR power/slot/color survive a cold boot; staged Cancel does not persist.
 Active-channel lookup and live reload are also checked: the native backend enters the stock RF tuning
 routine with the saved settings and rejects attempts to apply an unrelated channel.
+Native Back Light, Light Time, Key Tone, SMS Prompt, Group/Private Call, Call End and Talk Permit services
+now also verify persisted values and runtime caches, including preservation of neighboring packed flags.
+Back Light enforces the six actual menu choices and reaches the hardware PWM driver with the requested
+duty; cache changes alone are not counted as a working brightness control. Stock menu redraw routines
+are not used by these service adapters.
 The channel mapper points 16 bytes past each record's start, and later banks do not share the first bank's
 header layout. The backend uses that stock mapper rather than guessing offsets.
 
@@ -159,6 +164,8 @@ input/rendering ownership remain unfinished. The separate `l01-channel-probe` im
 entry with no UI hooks, not a deployable replacement UI. The running hybrid viewer is unchanged.
 The route descriptor collector follows the recorded cold-boot paths and records stock widget metadata.
 Its results are explicitly research-only; collecting a descriptor never marks that route functional.
+Capture version 2 uses a clean boot without a synthetic wake key and waits for key processing to settle.
+Earlier captures could stop at parent menus and must not be used as verified field bindings.
 
 This core is **not yet integrated into the running firmware**. Stock-service bindings, route-specific
 widgets and end-to-end migration remain required. Passing the core tests or generating 168 labels does not

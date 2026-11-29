@@ -26,7 +26,7 @@ def settle(guest: ServiceGuest) -> None:
     while time.monotonic() < deadline:
         remaining = guest.control.execute("qom-get", {"path": "/machine", "property": "keyseq-remaining"})
         if not remaining:
-            time.sleep(0.15)
+            time.sleep(0.6)
             return
         if guest.process is None or guest.process.poll() is not None:
             raise RuntimeError("Route guest exited while processing a key.")
@@ -34,11 +34,13 @@ def settle(guest: ServiceGuest) -> None:
     raise TimeoutError("Recorded route key did not finish.")
 
 
-def collect(firmware: Path, qemu: Path, out: Path, limit: int) -> None:
+def collect(firmware: Path, qemu: Path, out: Path, limit: int, selected: list[int] | None = None) -> None:
     fixture = ROOT / "local" / "fixtures" / "synthetic-datachip-v2.bin"
     if hashlib.sha256(fixture.read_bytes()).hexdigest() != FIXTURE_SHA256:
         raise ValueError("The synthetic fixture differs from the immutable reference.")
-    routes = json.loads((ROOT / "docs" / "ui-routes.json").read_text(encoding="utf-8"))["routes"][:limit]
+    catalog = json.loads((ROOT / "docs" / "ui-routes.json").read_text(encoding="utf-8"))["routes"]
+    routes = [(index, route) for index, route in enumerate(catalog, 1)
+              if (index in selected if selected is not None else index <= limit)]
     flash, iram, sram = source_images(firmware.read_bytes())
     out.mkdir(parents=True, exist_ok=True)
     inputs = out / "input"
@@ -47,17 +49,22 @@ def collect(firmware: Path, qemu: Path, out: Path, limit: int) -> None:
         (inputs / name).write_bytes(data)
     results: list[dict[str, object]] = []
     failures = 0
-    for index, route in enumerate(routes, 1):
-        directory = out / f"{index:03d}"
-        entry: dict[str, object] = {"route": index, "group": route["group"], "item": route["item"],
+    for index, (route_id, route) in enumerate(routes, 1):
+        directory = out / f"{route_id:03d}"
+        entry: dict[str, object] = {"route": route_id, "group": route["group"], "item": route["item"],
                                    "service_certified": False}
         try:
-            with ServiceGuest(qemu, inputs, fixture, directory) as guest:
+            with ServiceGuest(qemu, inputs, fixture, directory, task_boundary=False) as guest:
                 if guest.control is None:
                     raise RuntimeError("Route guest is not connected.")
                 guest.control.execute("qom-set", {"path": "/machine", "property": "keyseq", "value": ""})
                 guest.control.execute("cont")
                 settle(guest)
+                guest.control.execute("stop")
+                initial = guest.memory(0x3E1F8, 16)
+                if initial.split(b"\0")[0] != b"TEST FM":
+                    raise RuntimeError(f"Route did not start on the immutable fixture's FM channel: {initial!r}")
+                guest.control.execute("cont")
                 for key in route["cold_boot_route"]:
                     guest.control.execute("qom-set", {"path": "/machine", "property": "keyseq",
                                                      "value": f"{KEYS[key]}:20:10"})
@@ -71,6 +78,7 @@ def collect(firmware: Path, qemu: Path, out: Path, limit: int) -> None:
                     choice_table=f"0x{int.from_bytes(guest.memory(0x3E900, 4), 'little'):08x}",
                     menu_rows=guest.memory(0x3E8F8, 1)[0],
                     menu_cursor=list(guest.memory(0x3E4E8, 4)),
+                    menu_context=list(guest.memory(0x3E4E4, 16)),
                 )
         except (OSError, RuntimeError, ValueError, RspError, KeyError) as error:
             failures += 1
@@ -80,7 +88,8 @@ def collect(firmware: Path, qemu: Path, out: Path, limit: int) -> None:
             (directory / "datachip.bin").unlink(missing_ok=True)
         results.append(entry)
         (out / "descriptors.json").write_text(json.dumps({
-            "research_only": True, "fixture_sha256": FIXTURE_SHA256, "routes": results,
+            "research_only": True, "capture_version": 2, "clean_boot": True,
+            "key_settle_seconds": 0.6, "fixture_sha256": FIXTURE_SHA256, "routes": results,
             "failures": failures, "requested_routes": len(routes),
             "collection_finished": index == len(routes),
             "full_catalog_collected": len(routes) == 168 and index == 168 and failures == 0,
@@ -99,15 +108,24 @@ def main() -> None:
     parser.add_argument("--qemu", type=Path, required=True)
     parser.add_argument("--out", type=Path, default=ROOT / "local" / "ui-rewrite" / "route-services")
     parser.add_argument("--limit", type=int, default=168)
+    parser.add_argument("--routes", help="Comma-separated catalog route IDs for targeted collection.")
     args = parser.parse_args()
     args.out = args.out.resolve()
     if not 1 <= args.limit <= 168:
         parser.error("--limit must be between 1 and 168.")
+    selected = None
+    if args.routes:
+        try:
+            selected = list(dict.fromkeys(int(value) for value in args.routes.split(",")))
+        except ValueError:
+            parser.error("--routes must contain numeric catalog IDs.")
+        if not selected or any(value<1 or value>168 for value in selected):
+            parser.error("--routes IDs must be between 1 and 168.")
     fixture = ROOT / "local" / "fixtures" / "synthetic-datachip-v2.bin"
     if ROOT.is_relative_to(args.out) or args.firmware.resolve().is_relative_to(args.out) or fixture.is_relative_to(args.out):
         parser.error("Output must not contain the workspace or stock firmware.")
     try:
-        collect(args.firmware.resolve(), args.qemu.resolve(), args.out, args.limit)
+        collect(args.firmware.resolve(), args.qemu.resolve(), args.out, args.limit, selected)
     except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
         parser.exit(1, f"L01 route collection failed: {error}\n")
 

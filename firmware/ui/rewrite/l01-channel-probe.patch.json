@@ -5,7 +5,7 @@
   "allocations": ["errant_ui_code", "errant_ui_state"],
   "blobs": [{
     "name": "channel",
-    "sources": ["ui_l01_probe.c", "ui_channel.c", "ui_l01_channel.c"],
+    "sources": ["ui_l01_probe.c", "ui_channel.c", "ui_l01_services.c"],
     "cflags": ["-Os", "-std=c11", "-Wall", "-Wextra", "-Werror", "-ffreestanding", "-fno-builtin", "-ffunction-sections", "-fdata-sections"],
     "linker_script": "ui_l01_probe.ld",
     "entry": "ui_l01_channel_probe",
@@ -17,6 +17,10 @@
     {"name": "physical_nor_read_source", "addr": "0x030d9104", "expect": "d2144b6d"},
     {"name": "block_copy_on_write", "addr": "0x0300f778", "expect": "d8142515"},
     {"name": "zone_mapper", "addr": "0x030542ac", "expect": "00740028"},
-    {"name": "radio_load_synchronized", "addr": "0x03056b00", "expect": "d3142214"}
+    {"name": "radio_load_synchronized", "addr": "0x03056b00", "expect": "d3142214"},
+    {"name": "config_get", "addr": "0x0304acdc", "expect": "00744438"},
+    {"name": "config_set", "addr": "0x03049a4c", "expect": "d2142314"},
+    {"name": "voice_apply", "addr": "0x0304b544", "expect": "d3142114"},
+    {"name": "backlight_driver", "addr": "0x0301b62c", "expect": "d0148074"}
   ]
 }

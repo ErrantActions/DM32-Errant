@@ -60,9 +60,11 @@ def pages(data: bytes) -> dict[int, bytes]:
 
 
 class ServiceGuest:
-    def __init__(self, qemu: Path, inputs: Path, fixture: Path, output: Path, *, program: Path | None = None) -> None:
+    def __init__(self, qemu: Path, inputs: Path, fixture: Path, output: Path, *,
+                 program: Path | None = None, task_boundary: bool = True) -> None:
         self.qemu, self.inputs, self.fixture, self.output = qemu, inputs, fixture, output
         self.program = program if program is not None else inputs / "flash.bin"
+        self.task_boundary = task_boundary
         self.process: subprocess.Popen[bytes] | None = None
         self.control: Qmp | None = None
         self.client: RspClient | None = None
@@ -71,6 +73,7 @@ class ServiceGuest:
         self.calls = 0
         self.phase = "launch"
         self.last_watch: bytes | None = None
+        self.last_watch_argument: int | None = None
 
     def __enter__(self) -> ServiceGuest:
         self.output.mkdir(parents=True, exist_ok=True)
@@ -108,6 +111,8 @@ class ServiceGuest:
             self.phase = "debugger connection"
             self.client = RspClient("127.0.0.1", port, timeout=30)
             print(f"Boot PC before service boundary: {int.from_bytes(self.memory_register(0x48), 'little'):#x}", flush=True)
+            if not self.task_boundary:
+                return self
             self.expect(f"Z1,{POLL_ENTRY:x},4")
             self.control.execute("qom-set", {"path": "/machine", "property": "keyseq", "value": f"{KEYS['Up']}:40:20"})
             self.phase = "pre-scan task boundary"
@@ -209,6 +214,7 @@ class ServiceGuest:
             if pc != watch_pc:
                 raise RuntimeError(f"Native apply did not enter the stock RF tune service: {pc!r}.")
             self.last_watch = self.memory(0x3E1D8, 51)
+            self.last_watch_argument = int.from_bytes(self.memory_register(0), "little")
             self.expect(f"z1,{watch_pc:x},4")
             self.command("c")
             pc, _ = read_pc(self.client)
@@ -348,6 +354,24 @@ def verify(qemu: Path, firmware: Path, fixture: Path, out: Path, *, native_backe
             guest.call(BLOCK_WRITE, 0x12, 0x40, BUFFER, len(dmr))
         if guest.read_block(0x12, 0x40, 48) != dmr:
             raise RuntimeError("DMR power/slot/color commit failed immediate readback.")
+        if native_backend:
+            for field, value in ((0, 3), (1, 7), (2, 0), (3, 0), (4, 0), (5, 1), (6, 0), (7, 1)):
+                if field == 0:
+                    result = guest.call(CHANNEL_PROBE, 10, field, value, 0, watch_pc=0x2BB18)
+                    if result != 0 or guest.last_watch_argument != 5712:
+                        raise RuntimeError("Native brightness did not program the requested PWM duty.")
+                else:
+                    guest.native(10, field, value)
+                guest.native(9, field, BUFFER)
+                actual = int.from_bytes(guest.memory(BUFFER, 4), "little")
+                if actual != value:
+                    raise RuntimeError(f"Native setting {field} read {actual}, expected {value}.")
+            if guest.call(CHANNEL_PROBE, 10, 0, 6, 0) != 5:
+                raise RuntimeError("Native brightness accepted a value outside the six real UI choices.")
+            guest.native(9, 0, BUFFER)
+            if int.from_bytes(guest.memory(BUFFER, 4), "little") != 3:
+                raise RuntimeError("Rejected brightness input changed the current setting.")
+            print("PASS: native display/voice settings update stock runtime caches and preserve neighboring packed flags", flush=True)
         print("PASS: direct L01 channel mapper/read/write; no stock UI or editor invocation", flush=True)
     persisted = out / "write" / "datachip.bin"
     after = persisted.read_bytes()
@@ -357,10 +381,24 @@ def verify(qemu: Path, firmware: Path, fixture: Path, out: Path, *, native_backe
     expected_bank[0x40:0x70] = dmr
     if after_pages[0x12] != expected_bank:
         raise RuntimeError("Channel commit changed unrelated bytes in its logical block.")
-    if before_pages.keys() != after_pages.keys() or any(
-        before_pages[block] != after_pages[block] for block in before_pages if block != 0x12
+    expected_pages = dict(before_pages)
+    expected_pages[0x12] = bytes(expected_bank)
+    if native_backend:
+        settings = bytearray(before_pages[4])
+        settings[0x30] = 3
+        settings[0x31] = 7
+        settings[0x20] &= ~0x74
+        expected_pages[4] = bytes(settings)
+    if expected_pages.keys() != after_pages.keys() or any(
+        expected_pages[block] != after_pages[block] for block in expected_pages
     ):
-        raise RuntimeError("Channel commit modified an unrelated logical block or calibration.")
+        differences = {
+            f"{block:#x}": [{"offset": index, "expected": a, "actual": b}
+                           for index, (a, b) in enumerate(zip(expected_pages[block], after_pages[block])) if a != b][:20]
+            for block in expected_pages.keys() & after_pages.keys() if expected_pages[block] != after_pages[block]
+        }
+        (out / "differences.json").write_text(json.dumps(differences, indent=2) + "\n", encoding="utf-8")
+        raise RuntimeError(f"Commit changed unexpected logical-block bytes: {differences}")
     if digest(fixture.read_bytes()) != FIXTURE_SHA256:
         raise RuntimeError("The immutable fixture was modified.")
     with ServiceGuest(qemu, inputs, persisted, out / "cold-boot", program=program) as guest:
@@ -368,6 +406,11 @@ def verify(qemu: Path, firmware: Path, fixture: Path, out: Path, *, native_backe
             guest.native(0)
             guest.native(1, 1)
             guest.native(1, 2)
+            for field, expected_value in ((0, 3), (1, 7), (2, 0), (3, 0), (4, 0), (5, 1), (6, 0), (7, 1)):
+                guest.native(9, field, BUFFER)
+                actual = int.from_bytes(guest.memory(BUFFER, 4), "little")
+                if actual != expected_value:
+                    raise RuntimeError(f"Cold-boot setting {field} read {actual}, expected {expected_value}.")
             for field, expected_value in ((2, 1), (5, 1), (6, 9)):
                 guest.native(6, field, BUFFER)
                 actual = int.from_bytes(guest.memory(BUFFER, 4), "little")
@@ -399,7 +442,9 @@ def verify(qemu: Path, firmware: Path, fixture: Path, out: Path, *, native_backe
         "proof": ["direct service read/write", "unrelated logical blocks unchanged",
                   "immutable input unchanged", "cold-boot RX/name/power/bandwidth snapshot",
                   "cold-boot DMR power/slot/color record" + (" and native getters" if native_backend else ""),
-                  * (["native live reload enters stock RF tune", "wrong-target apply rejected"] if native_backend else [])],
+                  *(["native live reload enters stock RF tune", "wrong-target apply rejected",
+                     "display/voice setting runtime and cold-boot persistence with packed-flag preservation",
+                     "six-level brightness bounds and exact PWM programming request"] if native_backend else [])],
     }, indent=2) + "\n", encoding="utf-8")
     print("PASS: name/RX/power survive cold boot; unrelated blocks and original fixture unchanged", flush=True)
 

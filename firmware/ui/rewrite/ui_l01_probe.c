@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 */
 /* Isolated QEMU service test entry; never included by the production UI manifest. */
 #include "ui_channel.h"
+#include "ui_settings.h"
 
 static UiChannel channel;
 static uint32_t magic;
@@ -48,5 +49,14 @@ unsigned ui_l01_channel_probe(unsigned operation,unsigned argument,uint32_t numb
         return result;
     }
     if(operation==8) return argument<=4000?ui_l01_channel_apply((uint16_t)argument):UI_INVALID;
+    if(operation==9) {
+        if(argument>UI_SETTING_TALK_PERMIT || number<0x18006000 || number>0x18006400 || (number&3u)) return UI_INVALID;
+        uint8_t value;
+        UiResult result=ui_l01_setting_value((UiSettingField)argument,&value);
+        if(result==UI_OK) *(uint32_t *)(uintptr_t)number=value;
+        return result;
+    }
+    if(operation==10) return argument<=UI_SETTING_TALK_PERMIT && number<=255?
+        ui_l01_setting_apply((UiSettingField)argument,(uint8_t)number):UI_INVALID;
     return UI_INVALID;
 }
