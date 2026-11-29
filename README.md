@@ -144,6 +144,22 @@ It shares the existing dithered gradients, raised panels and font rasterization 
 uses one 480-byte LCD row rather than a framebuffer, and stops explicitly on an LCD write failure.
 Controller tests exercise the renderer with synthetic service data; this does not certify radio bindings.
 
+The first exact L01 storage bindings are now verified by executing the native C channel backend inside
+QEMU, without entering a stock editor. It stages whole 48-byte channel records, preserves unrelated flags,
+checks write readback, protects conflicting/unconfirmed saves, and uses the stock copy-on-write service.
+FM name/RX/power/bandwidth and DMR power/slot/color survive a cold boot; staged Cancel does not persist.
+Active-channel lookup and live reload are also checked: the native backend enters the stock RF tuning
+routine with the saved settings and rejects attempts to apply an unrelated channel.
+The channel mapper points 16 bytes past each record's start, and later banks do not share the first bank's
+header layout. The backend uses that stock mapper rather than guessing offsets.
+
+This is **service verification in QEMU, not complete route or physical RF certification**. RF band validation,
+serialized mutation ownership (including CPS), contacts/messages/settings/scan/GNSS services, and complete
+input/rendering ownership remain unfinished. The separate `l01-channel-probe` image is an emulator test
+entry with no UI hooks, not a deployable replacement UI. The running hybrid viewer is unchanged.
+The route descriptor collector follows the recorded cold-boot paths and records stock widget metadata.
+Its results are explicitly research-only; collecting a descriptor never marks that route functional.
+
 This core is **not yet integrated into the running firmware**. Stock-service bindings, route-specific
 widgets and end-to-end migration remain required. Passing the core tests or generating 168 labels does not
 mean the rewrite is complete. The current QEMU viewer remains the separately documented hybrid build.
@@ -152,7 +168,12 @@ mean the rewrite is complete. The current QEMU viewer remains the separately doc
 node tools\build-ui-rewrite-catalog.mjs --check
 wsl.exe -d K2DebianKernelBuilder --cd $PWD -- sh -lc 'gcc -std=c11 -Wall -Wextra -Werror firmware/ui/rewrite/ui_core.c firmware/ui/rewrite/ui_input.c firmware/ui/rewrite/ui_routes.c firmware/ui/rewrite/ui_core_test.c -o local/ui-rewrite/core-tests && local/ui-rewrite/core-tests'
 wsl.exe -d K2DebianKernelBuilder --cd $PWD -- sh -lc 'gcc -std=c11 -Wall -Wextra -Werror firmware/ui/rewrite/ui_core.c firmware/ui/rewrite/ui_input.c firmware/ui/rewrite/ui_routes.c firmware/ui/rewrite/ui_controller.c firmware/ui/rewrite/ui_render.c firmware/ui/vendor/radiofoundry/fonts.c firmware/ui/rewrite/ui_controller_test.c -o local/ui-rewrite/controller-tests && local/ui-rewrite/controller-tests'
+wsl.exe -d K2DebianKernelBuilder --cd $PWD -- sh -lc 'gcc -std=c11 -Wall -Wextra -Werror firmware/ui/rewrite/ui_channel.c firmware/ui/rewrite/ui_channel_test.c -o local/ui-rewrite/channel-tests && local/ui-rewrite/channel-tests'
 ```
+
+With the existing C-SKY toolchain environment configured, run `tools\verify_l01_storage.py --native-backend`
+inside WSL with `--firmware` pointing at the pinned stock updater and `--qemu` at the pinned emulator binary.
+It builds the probe through the allocation-checked manifest builder and uses isolated guests and output copies.
 
 ### Native firmware UI: first QEMU integration
 

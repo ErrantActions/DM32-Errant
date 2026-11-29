@@ -1,0 +1,22 @@
+{
+  "name": "errant_l01_channel_probe",
+  "base_sha256": "b0e56a76c4c6ba4d553f69c6177fd8878632ab4264057ef5888907b6579f84b2",
+  "description": "EMULATOR-ONLY native channel-service probe; no UI hooks, never a deployable UI image.",
+  "allocations": ["errant_ui_code", "errant_ui_state"],
+  "blobs": [{
+    "name": "channel",
+    "sources": ["ui_l01_probe.c", "ui_channel.c", "ui_l01_channel.c"],
+    "cflags": ["-Os", "-std=c11", "-Wall", "-Wextra", "-Werror", "-ffreestanding", "-fno-builtin", "-ffunction-sections", "-fdata-sections"],
+    "linker_script": "ui_l01_probe.ld",
+    "entry": "ui_l01_channel_probe",
+    "expect_entry": "0x030ea000",
+    "sections": [".text", ".rodata"]
+  }],
+  "asserts": [
+    {"name": "channel_mapper", "addr": "0x030542e8", "expect": "c1140174"},
+    {"name": "physical_nor_read_source", "addr": "0x030d9104", "expect": "d2144b6d"},
+    {"name": "block_copy_on_write", "addr": "0x0300f778", "expect": "d8142515"},
+    {"name": "zone_mapper", "addr": "0x030542ac", "expect": "00740028"},
+    {"name": "radio_load_synchronized", "addr": "0x03056b00", "expect": "d3142214"}
+  ]
+}

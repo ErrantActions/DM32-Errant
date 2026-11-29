@@ -25,10 +25,10 @@ from upstream.tools.src.dm32_patch_tools.qemu_run import KEYS
 
 
 class Qmp:
-    def __init__(self, path: Path) -> None:
+    def __init__(self, path: Path, *, timeout: float = 5.0) -> None:
         self.lock = threading.Lock()
         self.socket = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-        self.socket.settimeout(5)
+        self.socket.settimeout(timeout)
         self.socket.connect(str(path))
         self.stream = self.socket.makefile("rwb")
         greeting = json.loads(self.stream.readline())
@@ -58,7 +58,7 @@ class Qmp:
         self.socket.close()
 
 
-def connect_guest(process: subprocess.Popen, path: Path) -> Qmp:
+def connect_guest(process: subprocess.Popen, path: Path, *, qmp_timeout: float = 5.0) -> Qmp:
     deadline = time.monotonic() + 10
     while not path.exists():
         if process.poll() is not None:
@@ -66,7 +66,7 @@ def connect_guest(process: subprocess.Popen, path: Path) -> Qmp:
         if time.monotonic() >= deadline:
             raise TimeoutError("QEMU control socket did not become ready.")
         time.sleep(0.05)
-    return Qmp(path)
+    return Qmp(path, timeout=qmp_timeout)
 
 
 def main() -> None:

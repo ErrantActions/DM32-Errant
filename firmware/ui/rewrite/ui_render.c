@@ -17,6 +17,8 @@ static const char *error_text(UiResult result)
     case UI_FULL:return "Field is full";
     case UI_STACK_FULL:return "Navigation limit reached";
     case UI_BACKEND_FAILED:return "Service failed; draft retained";
+    case UI_CONFLICT:return "Record changed; reload required";
+    case UI_COMMIT_UNCERTAIN:return "Save unconfirmed; retry Save";
     default:return "Unexpected service result";
     }
 }
