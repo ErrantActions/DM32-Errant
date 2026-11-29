@@ -166,6 +166,8 @@ The route descriptor collector follows the recorded cold-boot paths and records 
 Its results are explicitly research-only; collecting a descriptor never marks that route functional.
 Capture version 2 uses a clean boot without a synthetic wake key and waits for key processing to settle.
 Earlier captures could stop at parent menus and must not be used as verified field bindings.
+Capture version 3 additionally waits for the actual initialized FM Home record and screen mode instead
+of assuming a fixed boot delay is enough. Failed startup records are reported, not treated as valid routes.
 
 This core is **not yet integrated into the running firmware**. Stock-service bindings, route-specific
 widgets and end-to-end migration remain required. Passing the core tests or generating 168 labels does not

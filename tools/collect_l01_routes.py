@@ -33,6 +33,26 @@ def settle(guest: ServiceGuest) -> None:
         time.sleep(0.05)
     raise TimeoutError("Recorded route key did not finish.")
 
+def wait_for_home(guest: ServiceGuest) -> None:
+    if guest.control is None:
+        raise RuntimeError("Route guest lost its control connection.")
+    deadline = time.monotonic() + 45
+    stable = 0
+    while time.monotonic() < deadline:
+        guest.control.execute("stop")
+        record = guest.memory(0x3E1D8, 51)
+        mode = guest.memory(0x320AF, 1)[0]
+        guest.control.execute("cont")
+        ready = (mode == 0 and record[32:48].split(b"\0")[0] == b"TEST FM"
+                 and int.from_bytes(record[:4], "little") == 14550000)
+        stable = stable + 1 if ready else 0
+        if stable >= 2:
+            return
+        if guest.process is None or guest.process.poll() is not None:
+            raise RuntimeError("Route guest exited before its Home state became ready.")
+        time.sleep(0.2)
+    raise TimeoutError(f"Home initialization did not complete: mode {mode}, record {record.hex()}")
+
 
 def collect(firmware: Path, qemu: Path, out: Path, limit: int, selected: list[int] | None = None) -> None:
     fixture = ROOT / "local" / "fixtures" / "synthetic-datachip-v2.bin"
@@ -52,19 +72,15 @@ def collect(firmware: Path, qemu: Path, out: Path, limit: int, selected: list[in
     for index, (route_id, route) in enumerate(routes, 1):
         directory = out / f"{route_id:03d}"
         entry: dict[str, object] = {"route": route_id, "group": route["group"], "item": route["item"],
-                                   "service_certified": False}
+                                   "service_certified": False, "home_readiness_verified": False}
         try:
             with ServiceGuest(qemu, inputs, fixture, directory, task_boundary=False) as guest:
                 if guest.control is None:
                     raise RuntimeError("Route guest is not connected.")
                 guest.control.execute("qom-set", {"path": "/machine", "property": "keyseq", "value": ""})
                 guest.control.execute("cont")
-                settle(guest)
-                guest.control.execute("stop")
-                initial = guest.memory(0x3E1F8, 16)
-                if initial.split(b"\0")[0] != b"TEST FM":
-                    raise RuntimeError(f"Route did not start on the immutable fixture's FM channel: {initial!r}")
-                guest.control.execute("cont")
+                wait_for_home(guest)
+                entry["home_readiness_verified"] = True
                 for key in route["cold_boot_route"]:
                     guest.control.execute("qom-set", {"path": "/machine", "property": "keyseq",
                                                      "value": f"{KEYS[key]}:20:10"})
@@ -88,7 +104,8 @@ def collect(firmware: Path, qemu: Path, out: Path, limit: int, selected: list[in
             (directory / "datachip.bin").unlink(missing_ok=True)
         results.append(entry)
         (out / "descriptors.json").write_text(json.dumps({
-            "research_only": True, "capture_version": 2, "clean_boot": True,
+            "research_only": True, "capture_version": 3, "clean_boot": True,
+            "home_readiness_verified": all(record["home_readiness_verified"] for record in results),
             "key_settle_seconds": 0.6, "fixture_sha256": FIXTURE_SHA256, "routes": results,
             "failures": failures, "requested_routes": len(routes),
             "collection_finished": index == len(routes),
