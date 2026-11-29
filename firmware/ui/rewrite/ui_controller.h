@@ -3,6 +3,8 @@
 #define ERRANT_UI_CONTROLLER_H
 #include "ui_input.h"
 #include "ui_routes.h"
+#define UI_BODY_COLUMNS 35
+#define UI_BODY_ROWS 11
 
 typedef enum { UI_PAGE_LIST, UI_PAGE_FIELD, UI_PAGE_INFO, UI_PAGE_ACTION } UiPageKind;
 typedef struct {
@@ -15,13 +17,15 @@ typedef struct {
 } UiPage;
 typedef struct {
     const char *label;
+    const char *value, *detail;
     uint16_t route, entity;
 } UiRow;
 typedef struct {
     void *context;
     const UiBinding *bindings;
     size_t binding_count;
-    /* Reads are side-effect free. Only stage/commit/discard/actions may return UI_PENDING. */
+    /* Reads are side-effect free; their strings stay valid across reads until a mutating call.
+       Only stage/commit/discard/actions may return UI_PENDING. Choice rows provide labels too. */
     UiResult (*describe)(void *,uint16_t,uint16_t,UiPage *);
     UiResult (*row)(void *,uint16_t,uint16_t,uint16_t,UiRow *);
     UiResult (*stage)(void *,uint16_t,uint16_t,const UiValue *);

@@ -236,7 +236,7 @@ UiResult ui_navigation_resolve(UiNavigation *nav,UiLeaveChoice choice)
                                  choice==UI_DISCARD_CHANGES?nav->transaction.discard:NULL;
     if(!operation) return UI_BACKEND_FAILED;
     UiResult result=operation(nav->transaction.context);
-    if(result!=UI_OK) return result;
+    if(result!=UI_OK) return result>=UI_INVALID?result:UI_BACKEND_FAILED;
     nav->dirty=false;nav->confirmation=false;
     return leave(nav,nav->leaving_home);
 }

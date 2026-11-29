@@ -138,6 +138,12 @@ executes its service: OK does. Staging edits must not persist them; commit/disca
 and a failed operation must leave the draft intact. These contracts currently have host test backends,
 not verified L01 radio-service bindings.
 
+The native widget renderer now draws RGB565 Home cards, lists/grids, choice/current-value markers,
+keypad text/numeric editors, dirty-exit dialogs, pending/error states, empty lists and information pages.
+It shares the existing dithered gradients, raised panels and font rasterization with the hybrid frontend,
+uses one 480-byte LCD row rather than a framebuffer, and stops explicitly on an LCD write failure.
+Controller tests exercise the renderer with synthetic service data; this does not certify radio bindings.
+
 This core is **not yet integrated into the running firmware**. Stock-service bindings, route-specific
 widgets and end-to-end migration remain required. Passing the core tests or generating 168 labels does not
 mean the rewrite is complete. The current QEMU viewer remains the separately documented hybrid build.
@@ -145,7 +151,7 @@ mean the rewrite is complete. The current QEMU viewer remains the separately doc
 ```powershell
 node tools\build-ui-rewrite-catalog.mjs --check
 wsl.exe -d K2DebianKernelBuilder --cd $PWD -- sh -lc 'gcc -std=c11 -Wall -Wextra -Werror firmware/ui/rewrite/ui_core.c firmware/ui/rewrite/ui_input.c firmware/ui/rewrite/ui_routes.c firmware/ui/rewrite/ui_core_test.c -o local/ui-rewrite/core-tests && local/ui-rewrite/core-tests'
-wsl.exe -d K2DebianKernelBuilder --cd $PWD -- sh -lc 'gcc -std=c11 -Wall -Wextra -Werror firmware/ui/rewrite/ui_core.c firmware/ui/rewrite/ui_input.c firmware/ui/rewrite/ui_routes.c firmware/ui/rewrite/ui_controller.c firmware/ui/rewrite/ui_controller_test.c -o local/ui-rewrite/controller-tests && local/ui-rewrite/controller-tests'
+wsl.exe -d K2DebianKernelBuilder --cd $PWD -- sh -lc 'gcc -std=c11 -Wall -Wextra -Werror firmware/ui/rewrite/ui_core.c firmware/ui/rewrite/ui_input.c firmware/ui/rewrite/ui_routes.c firmware/ui/rewrite/ui_controller.c firmware/ui/rewrite/ui_render.c firmware/ui/vendor/radiofoundry/fonts.c firmware/ui/rewrite/ui_controller_test.c -o local/ui-rewrite/controller-tests && local/ui-rewrite/controller-tests'
 ```
 
 ### Native firmware UI: first QEMU integration

@@ -2,6 +2,7 @@
 #include <stdint.h>
 #include <stdbool.h>
 #include "vendor/radiofoundry/font.h"
+#include "ui_raster.h"
 
 #define RGB(r,g,b) ((uint16_t)((((r)>>3)<<11)|(((g)>>2)<<5)|((b)>>3)))
 #define BG RGB(12,23,30)
@@ -90,91 +91,33 @@ static void frequency(char *out,uint32_t value)
     decimal(out+4,value%100000u,5);
 }
 
-static bool row_span(int y,int x,int top,int width,int height,int radius,int *start,int *end)
-{
-    if(y<top || y>=top+height) return false;
-    int inset=0;
-    int dy=y-top<radius ? radius-(y-top)-1 : y>=top+height-radius ? y-(top+height-radius) : 0;
-    if(dy) while(inset<radius && (radius-inset-1)*(radius-inset-1)+dy*dy>radius*radius) inset++;
-    *start=x+inset;*end=x+width-inset;
-    if(*start<0) *start=0;
-    if(*end>240) *end=240;
-    return true;
-}
 static void rect(int y,int x,int top,int width,int height,uint16_t color,int radius)
 {
-    int start,end;
-    if(!row_span(y,x,top,width,height,radius,&start,&end)) return;
-    for(int i=start;i<end;i++) native_ui_state.row[i]=color;
+    ui_raster_rect((UiRaster){native_ui_state.row,y},x,top,width,height,color,radius);
 }
 static uint16_t mix(uint16_t a,uint16_t b,unsigned weight)
 {
-    unsigned inverse=256-weight;
-    unsigned r=((a>>11)*inverse+(b>>11)*weight)>>8;
-    unsigned g=(((a>>5)&63)*inverse+((b>>5)&63)*weight)>>8;
-    unsigned blue=((a&31)*inverse+(b&31)*weight)>>8;
-    return (uint16_t)((r<<11)|(g<<5)|blue);
+    return ui_raster_mix(a,b,weight);
 }
 static void gradient(int y,int x,int top,int width,int height,uint16_t light,uint16_t dark,int radius)
 {
-    int start,end;
-    if(!row_span(y,x,top,width,height,radius,&start,&end)) return;
-    unsigned weight=height>1?(unsigned)(y-top)*256u/(unsigned)(height-1):0;
-    unsigned inverse=256-weight;
-    unsigned r=(light>>11)*inverse+(dark>>11)*weight;
-    unsigned g=((light>>5)&63)*inverse+((dark>>5)&63)*weight;
-    unsigned b=(light&31)*inverse+(dark&31)*weight;
-    static const uint8_t bayer[]={0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5};
-    for(int i=start;i<end;i++) {
-        /* Ordered dithering keeps shallow RGB565 gradients from forming hard bands. */
-        unsigned threshold=bayer[((unsigned)y&3)*4+((unsigned)i&3)]*16u+8;
-        unsigned rr=(r>>8)+((r&255)>threshold),gg=(g>>8)+((g&255)>threshold),bb=(b>>8)+((b&255)>threshold);
-        native_ui_state.row[i]=(uint16_t)((rr<<11)|(gg<<5)|bb);
-    }
+    ui_raster_gradient((UiRaster){native_ui_state.row,y},x,top,width,height,light,dark,radius);
 }
 static void panel(int y,int x,int top,int width,int height,bool selected,uint16_t light,uint16_t dark)
 {
-    rect(y,x-1,top+4,width+2,height,RGB(4,9,15),10);
-    rect(y,x,top+2,width,height,RGB(8,16,23),9);
-    if(selected) rect(y,x-1,top-1,width+2,height+2,RGB(32,91,82),9);
-    gradient(y,x,top,width,height,RGB(67,104,119),RGB(31,51,65),8);
-    if(selected) rect(y,x,top,width,height,ACCENT,8);
-    gradient(y,x+2,top+2,width-4,height-4,light,dark,6);
-    rect(y,x+9,top+2,width-18,1,mix(light,FG,38),0);
+    ui_raster_panel((UiRaster){native_ui_state.row,y},x,top,width,height,selected,light,dark);
 }
 static void box(int y,int x,int top,int width,int height,bool selected)
 {
-    panel(y,x,top,width,height,selected,RGB(31,53,69),RGB(17,32,44));
+    ui_raster_box((UiRaster){native_ui_state.row,y},x,top,width,height,selected);
 }
 static void badge(int y,int x,int top,int width,int height,uint16_t color)
 {
-    rect(y,x,top+2,width,height,RGB(8,16,24),7);
-    gradient(y,x,top,width,height,mix(color,FG,24),mix(color,BG,140),6);
-    rect(y,x+5,top+1,width-10,1,mix(color,FG,80),0);
-}
-static uint16_t blend(uint16_t foreground,uint16_t background,unsigned alpha)
-{
-    unsigned r=(((foreground>>11)*alpha)+((background>>11)*(3-alpha)))/3;
-    unsigned g=((((foreground>>5)&63)*alpha)+(((background>>5)&63)*(3-alpha)))/3;
-    unsigned b=(((foreground&31)*alpha)+((background&31)*(3-alpha)))/3;
-    return (uint16_t)((r<<11)|(g<<5)|b);
+    ui_raster_badge((UiRaster){native_ui_state.row,y},x,top,width,height,color);
 }
 static void text(int y,int x,int top,const char *s,const font_t *font,uint16_t color)
 {
-    if(y<top || y>=top+font->h) return;
-    for(;*s && x<238;s++,x+=font->w) {
-        int first,rows;
-        const uint8_t *glyph=font_glyph(font,(uint8_t)*s,&first,&rows);
-        if(!glyph || y-top<first || y-top>=first+rows) continue;
-        unsigned bytes=(font->w*font->bpp+7)/8;
-        const uint8_t *bits=glyph+(unsigned)(y-top-first)*bytes;
-        for(unsigned col=0;col<font->w;col++) {
-            int px=x+(int)col;
-            if(px<0 || px>=240) continue;
-            unsigned alpha=font->bpp==2 ? (bits[col>>2]>>(6-2*(col&3)))&3u : (bits[col>>3]&(128u>>(col&7)))?3u:0u;
-            if(alpha) native_ui_state.row[px]=blend(color,native_ui_state.row[px],alpha);
-        }
-    }
+    ui_raster_text((UiRaster){native_ui_state.row,y},x,top,s,font,color,240);
 }
 static void line(int row,int x0,int y0,int x1,int y1,uint16_t color)
 {

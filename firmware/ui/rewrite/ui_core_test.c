@@ -91,6 +91,9 @@ int main(void)
     save_result=UI_PENDING;
     assert(ui_navigation_resolve(&nav,UI_SAVE_CHANGES)==UI_PENDING);
     assert(nav.depth==3 && nav.dirty && nav.confirmation);
+    save_result=UI_CHANGED;
+    assert(ui_navigation_resolve(&nav,UI_SAVE_CHANGES)==UI_BACKEND_FAILED);
+    assert(nav.depth==3 && nav.dirty && nav.confirmation);
     save_result=UI_BACKEND_FAILED;
     assert(ui_navigation_resolve(&nav,UI_SAVE_CHANGES)==UI_BACKEND_FAILED);
     assert(nav.depth==3 && nav.dirty && nav.confirmation);

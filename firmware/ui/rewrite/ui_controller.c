@@ -8,13 +8,17 @@ static UiResult report(UiController *ui,UiResult result)
     if(result>=UI_INVALID) ui->error=result;
     return result;
 }
+static UiResult service_failure(UiController *ui,UiResult result)
+{
+    return report(ui,result>=UI_INVALID && result!=UI_PENDING?result:UI_BACKEND_FAILED);
+}
 
 static UiResult refresh(UiController *ui)
 {
     const UiFrame *frame=ui_navigation_frame(&ui->navigation);
     UiPage page={0};
     UiResult result=ui->services.describe(ui->services.context,frame->screen,frame->entity,&page);
-    if(result!=UI_OK) return report(ui,result);
+    if(result!=UI_OK) return service_failure(ui,result);
     if(!page.title || (unsigned)page.kind>UI_PAGE_ACTION ||
        (frame->screen==0 && page.kind!=UI_PAGE_LIST)) return report(ui,UI_INVALID);
     if(page.kind==UI_PAGE_FIELD) {
@@ -54,9 +58,15 @@ UiResult ui_controller_begin(UiController *ui,const UiServices *services)
 
 UiResult ui_controller_row(const UiController *ui,uint16_t index,UiRow *row)
 {
-    if(!ui || !ui->ready || !row || ui->page.kind!=UI_PAGE_LIST || index>=ui->page.count) return UI_INVALID;
+    if(!ui || !ui->ready || !row) return UI_INVALID;
+    uint16_t count;
+    if(ui->page.kind==UI_PAGE_LIST) count=ui->page.count;
+    else if(ui->page.kind==UI_PAGE_FIELD && ui->editor.field.kind==UI_CHOICE) count=ui->editor.field.choices;
+    else return UI_INVALID;
+    if(index>=count) return UI_INVALID;
     const UiFrame *frame=ui_navigation_frame(&ui->navigation);
-    return ui->services.row(ui->services.context,frame->screen,frame->entity,index,row);
+    UiResult result=ui->services.row(ui->services.context,frame->screen,frame->entity,index,row);
+    return result==UI_OK || (result>=UI_INVALID && result!=UI_PENDING)?result:UI_BACKEND_FAILED;
 }
 
 static UiResult open_row(UiController *ui)
@@ -95,7 +105,7 @@ static UiResult finish_field(UiController *ui)
         ui->pending_operation=1;ui->mode=UI_WAIT;
         return result;
     }
-    if(result!=UI_OK) return report(ui,result);
+    if(result!=UI_OK) return service_failure(ui,result);
     ui->navigation.dirty=true;
     ui->navigation.depth--;
     return refresh(ui);
@@ -116,7 +126,7 @@ static UiResult confirm(UiController *ui)
         const UiFrame *frame=ui_navigation_frame(&ui->navigation);
         result=ui->services.stage(ui->services.context,frame->screen,frame->entity,&value);
         if(result==UI_PENDING) {ui->pending_operation=4;ui->mode=UI_WAIT;return result;}
-        if(result!=UI_OK) return report(ui,result);
+        if(result!=UI_OK) return service_failure(ui,result);
         ui->navigation.dirty=true;
         ui->confirmation_staged=true;
     }
@@ -128,6 +138,27 @@ static UiResult confirm(UiController *ui)
     if(result!=UI_CHANGED) return report(ui,result);
     ui->confirmation_field=false;ui->confirmation_staged=false;
     return refresh(ui);
+}
+
+static UiResult scroll_body(UiController *ui,int delta)
+{
+    const char *body=ui->page.body;
+    uint32_t rows=0;
+    while(body && *body) {
+        unsigned length=0;
+        while(*body && *body!='\n' && length<UI_BODY_COLUMNS) {body++;length++;}
+        if(*body=='\n') body++;
+        rows++;
+    }
+    if(rows>UINT16_MAX) return report(ui,UI_FULL);
+    uint32_t maximum=rows>UI_BODY_ROWS?rows-UI_BODY_ROWS:0;
+    UiFrame *frame=&ui->navigation.frames[ui->navigation.depth-1];
+    int64_t top=(int64_t)frame->top+delta;
+    if(top<0) top=0;
+    if(top>maximum) top=maximum;
+    if(frame->top==(uint16_t)top) return UI_OK;
+    frame->top=(uint16_t)top;
+    return UI_CHANGED;
 }
 
 UiResult ui_controller_key(UiController *ui,UiKey key,uint32_t now)
@@ -157,17 +188,19 @@ UiResult ui_controller_key(UiController *ui,UiKey key,uint32_t now)
     const UiFrame *frame=ui_navigation_frame(&ui->navigation);
     if(frame->screen==0 && (key==UI_LEFT || key==UI_RIGHT)) {
         UiResult result=ui->services.select_receiver(ui->services.context,key==UI_LEFT?0:1);
-        if(result!=UI_OK) return report(ui,result);
+        if(result!=UI_OK) return service_failure(ui,result);
         ui->navigation.frames[0].focus=0;
         return refresh(ui);
     }
     if(key==UI_BACK_KEY) return leave(ui,false);
+    if(ui->page.kind==UI_PAGE_INFO && (key==UI_UP || key==UI_DOWN))
+        return scroll_body(ui,key==UI_UP?-1:1);
     if(ui->page.kind==UI_PAGE_ACTION && key==UI_OK_KEY) {
         if(!frame->screen || frame->screen>UI_ROUTE_COUNT) return report(ui,UI_INVALID);
         const UiBinding *binding=&ui->services.bindings[frame->screen-1];
         UiResult result=binding->activate(ui->services.context,frame->screen,frame->entity);
         if(result==UI_PENDING) {ui->pending_operation=3;ui->mode=UI_WAIT;return result;}
-        if(result!=UI_OK) return report(ui,result);
+        if(result!=UI_OK) return service_failure(ui,result);
         return refresh(ui);
     }
     if(ui->page.kind==UI_PAGE_LIST) {
@@ -211,13 +244,33 @@ UiResult ui_controller_home(UiController *ui)
 UiResult ui_controller_encoder(UiController *ui,int delta)
 {
     if(!ui || !ui->ready) return UI_BACKEND_FAILED;
-    if(ui->mode!=UI_BROWSE) return report(ui,UI_INVALID);
+    if(ui->mode==UI_WAIT) return UI_PENDING;
+    if(ui->mode==UI_CONFIRM) {
+        int64_t next=((int64_t)ui->confirmation_focus+delta)%3;
+        if(next<0) next+=3;
+        ui->confirmation_focus=(uint8_t)next;
+        return UI_CHANGED;
+    }
+    if(ui->mode==UI_EDIT) {
+        if(ui->editor.field.kind==UI_CHOICE) {
+            int64_t next=((int64_t)ui->editor.choice+delta)%ui->editor.field.choices;
+            if(next<0) next+=ui->editor.field.choices;
+            ui->editor.choice=(uint16_t)next;
+        } else {
+            int64_t next=(int64_t)ui->editor.cursor+delta;
+            if(next<0) next=0;
+            if(next>ui->editor.length) next=ui->editor.length;
+            ui->editor.cursor=(uint16_t)next;ui->editor.tap_pending=false;
+        }
+        return UI_CHANGED;
+    }
     const UiFrame *frame=ui_navigation_frame(&ui->navigation);
     if(frame->screen==0) {
         UiResult result=ui->services.tune(ui->services.context,delta);
-        if(result!=UI_OK) return report(ui,result);
+        if(result!=UI_OK) return service_failure(ui,result);
         return refresh(ui);
     }
+    if(ui->page.kind==UI_PAGE_INFO) return scroll_body(ui,delta);
     if(ui->page.kind!=UI_PAGE_LIST || !ui->page.count) return UI_OK;
     return report(ui,ui_navigation_focus(&ui->navigation,delta,ui->page.count));
 }
@@ -243,7 +296,7 @@ UiResult ui_controller_tick(UiController *ui,uint32_t now)
     if(result!=UI_OK) {
         ui->mode=ui->pending_operation==1?UI_EDIT:
             (ui->pending_operation==2 || ui->pending_operation==4)?UI_CONFIRM:UI_BROWSE;
-        return report(ui,result);
+        return service_failure(ui,result);
     }
     if(ui->pending_operation==4) {
         ui->navigation.dirty=true;ui->confirmation_staged=true;ui->mode=UI_CONFIRM;
